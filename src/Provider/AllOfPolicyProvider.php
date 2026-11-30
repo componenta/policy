@@ -22,12 +22,12 @@ use Componenta\Policy\Provider\Internal\ProviderChain;
  */
 final class AllOfPolicyProvider extends ProviderChain
 {
-    public function provideFor(string $actionId): ?PolicyInterface
+    protected function resolve(string $actionId, int &$remaining, int $depth): ?PolicyInterface
     {
         $policies = [];
 
         foreach ($this->providers as $provider) {
-            $policy = $provider->provideFor($actionId);
+            $policy = $this->resolveProvider($provider, $actionId, $remaining, $depth);
 
             if ($policy !== null) {
                 $policies[] = $policy;

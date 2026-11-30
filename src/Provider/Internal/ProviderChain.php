@@ -4,12 +4,17 @@ declare(strict_types=1);
 
 namespace Componenta\Policy\Provider\Internal;
 
+use Componenta\Policy\Exception\PolicyProviderCapacityException;
+use Componenta\Policy\Internal\ActionId;
+use Componenta\Policy\PolicyInterface;
 use Componenta\Policy\PolicyProviderInterface;
 use InvalidArgumentException;
 
 /** @internal Shared registration and cycle validation for built-in provider chains. */
 abstract class ProviderChain implements PolicyProviderInterface
 {
+    private const int MAX_PROVIDER_VISITS = 10_000;
+    private const int MAX_CHAIN_DEPTH = 128;
     /** @var list<PolicyProviderInterface> */
     protected array $providers = [];
 
@@ -31,6 +36,45 @@ abstract class ProviderChain implements PolicyProviderInterface
     {
         $this->assertAcyclic($provider);
         array_unshift($this->providers, $provider);
+    }
+
+    final public function provideFor(string $actionId): ?PolicyInterface
+    {
+        ActionId::validate($actionId);
+        $remaining = self::MAX_PROVIDER_VISITS;
+
+        return $this->resolve($actionId, $remaining, 1);
+    }
+
+    /** Resolves this chain using the budget of the current root invocation. */
+    abstract protected function resolve(string $actionId, int &$remaining, int $depth): ?PolicyInterface;
+
+    final protected function resolveProvider(
+        PolicyProviderInterface $provider,
+        string $actionId,
+        int &$remaining,
+        int $depth,
+    ): ?PolicyInterface {
+        if ($remaining === 0) {
+            throw new PolicyProviderCapacityException(sprintf(
+                'Policy provider resolution exceeds %d visits.',
+                self::MAX_PROVIDER_VISITS,
+            ));
+        }
+        --$remaining;
+
+        if ($provider instanceof self) {
+            if ($depth >= self::MAX_CHAIN_DEPTH) {
+                throw new PolicyProviderCapacityException(sprintf(
+                    'Policy provider chain nesting exceeds %d levels.',
+                    self::MAX_CHAIN_DEPTH,
+                ));
+            }
+
+            return $provider->resolve($actionId, $remaining, $depth + 1);
+        }
+
+        return $provider->provideFor($actionId);
     }
 
     private function assertAcyclic(PolicyProviderInterface $provider): void
