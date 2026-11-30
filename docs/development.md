@@ -76,7 +76,10 @@ The first command requires at least 95% line coverage. The second uses Pest's
 native mutation testing and includes uncovered source classes; its target is
 90% mutation score. No coverage exclusions or mutant suppressions are introduced.
 The regular CI verification runs line coverage on PHP 8.5.13. Full mutation
-analysis can be selected in a manual workflow dispatch to avoid duplicating
-the expensive mutation run across every verification job. Neither a configured
-threshold nor a workflow declaration proves the measured result: check the
-actual test and mutation reports before release.
+analysis can also be selected in a manual workflow dispatch once the workflow
+is present on the default branch. For a release push to main, the minimum
+mutation score and Composer dependency security audit are mandatory on the
+PHP 8.5.13 verification job; publication depends on successful verification
+jobs. Ordinary verification does not duplicate the expensive mutation run.
+Neither a configured threshold nor a workflow declaration proves the measured
+result: check the actual test and mutation reports before release.

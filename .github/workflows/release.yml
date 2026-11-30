@@ -74,10 +74,20 @@ jobs:
         run: composer test
       - run: composer analyse
       - name: Full mutation testing
-        if: matrix.php == '8.5.13' && github.event_name == 'workflow_dispatch' && inputs.mutation
+        if: >-
+          matrix.php == '8.5.13' &&
+          ((github.event_name == 'workflow_dispatch' && inputs.mutation) ||
+           (github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+            startsWith(github.event.head_commit.message, 'Release v')))
         env:
           XDEBUG_MODE: coverage
         run: composer test:mutation
+      - name: Audit release dependencies
+        if: >-
+          matrix.php == '8.5.13' && github.event_name == 'push' &&
+          github.ref == 'refs/heads/main' &&
+          startsWith(github.event.head_commit.message, 'Release v')
+        run: composer audit --no-interaction
 
   verify-lowest:
     runs-on: ubuntu-latest
@@ -104,7 +114,9 @@ jobs:
       - run: composer analyse
 
   publish:
-    if: github.event_name == 'push' && startsWith(github.event.head_commit.message, 'Release v')
+    if: >-
+      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      startsWith(github.event.head_commit.message, 'Release v')
     needs: [verify, verify-lowest]
     runs-on: ubuntu-latest
     permissions:
