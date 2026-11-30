@@ -48,6 +48,8 @@
     "scripts": {
         "test": "@php vendor/bin/pest",
         "analyse": "@php vendor/bin/phpstan analyse src tests/StaticAnalysis --level=max",
-        "bench": "@php vendor/bin/phpbench run --report=aggregate"
+        "bench": "@php vendor/bin/phpbench run --report=aggregate",
+        "test:coverage": "@php vendor/bin/pest --coverage --min=95",
+        "test:mutation": "@php vendor/bin/pest --mutate --everything --min=90"
     }
 }

@@ -5,6 +5,12 @@ on:
     branches:
       - main
   pull_request:
+  workflow_dispatch:
+    inputs:
+      mutation:
+        description: Run full mutation analysis
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -22,7 +28,7 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ matrix.php }}
-          coverage: none
+          coverage: ${{ matrix.php == '8.5.13' && 'xdebug' || 'none' }}
           tools: composer:v2
       - name: Configure Composer authentication
         run: composer config --global github-oauth.github.com "${{ github.token }}"
@@ -58,8 +64,20 @@ jobs:
 
             sleep $((attempt * 20))
           done
-      - run: composer test
+      - name: Test with line coverage threshold
+        if: matrix.php == '8.5.13'
+        env:
+          XDEBUG_MODE: coverage
+        run: composer test:coverage
+      - name: Test current PHP patch
+        if: matrix.php != '8.5.13'
+        run: composer test
       - run: composer analyse
+      - name: Full mutation testing
+        if: matrix.php == '8.5.13' && github.event_name == 'workflow_dispatch' && inputs.mutation
+        env:
+          XDEBUG_MODE: coverage
+        run: composer test:mutation
 
   verify-lowest:
     runs-on: ubuntu-latest

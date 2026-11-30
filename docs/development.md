@@ -61,3 +61,22 @@ php vendor/bin/phpbench run --filter=ContextBench --report=aggregate
 The PHPBench suite separates context construction and export, policy evaluation, provider resolution, and end-to-end enforcement. Setup (actors, permissions, configured policies, factories and context fixtures) is outside the timed methods. The oversized shared-array test measures the bounded rejection path; it is not a normal request-size measurement.
 
 Compare the same PHP version, dependency revisions, OPcache settings and machine. Use the aggregate report to inspect time, memory and variation. Do not introduce absolute CI timing thresholds or cache authorization decisions based on benchmark results; preserve behavior using the regression suite before accepting optimizations.
+
+
+## Coverage and mutation testing
+
+With Xdebug enabled, run:
+
+```bash
+XDEBUG_MODE=coverage composer test:coverage
+XDEBUG_MODE=coverage composer test:mutation
+```
+
+The first command requires at least 95% line coverage. The second uses Pest's
+native mutation testing and includes uncovered source classes; its target is
+90% mutation score. No coverage exclusions or mutant suppressions are introduced.
+The regular CI verification runs line coverage on PHP 8.5.13. Full mutation
+analysis can be selected in a manual workflow dispatch to avoid duplicating
+the expensive mutation run across every verification job. Neither a configured
+threshold nor a workflow declaration proves the measured result: check the
+actual test and mutation reports before release.
