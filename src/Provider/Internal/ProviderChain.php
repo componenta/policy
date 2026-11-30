@@ -65,11 +65,11 @@ abstract class ProviderChain implements PolicyProviderInterface
 
     private function resolveInScope(string $actionId, ResolutionScope $scope): ?PolicyInterface
     {
-        $scope->enter($this, $actionId);
+        $id = $scope->enter($this, $actionId);
         try {
             return $this->resolve($actionId, $scope);
         } finally {
-            $scope->leave($this, $actionId);
+            $scope->leave($id, $actionId);
         }
     }
 

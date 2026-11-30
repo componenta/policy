@@ -403,3 +403,29 @@ it('allows a decisive nested match on the exact shared visit limit', function ()
         ->and($leaf->calls)->toBe(['read' => 9997])
         ->and($unvisited->calls)->toBe([]);
 });
+
+
+it('keeps different active actions independent and preserves the outer entry after nested cleanup', function (): void {
+    $delegate = new ReentrantPolicyProvider();
+    $chain = new CompositePolicyProvider([$delegate]);
+    $policy = RecordingPolicy::allow();
+    $delegate->delegate = static function (string $actionId) use ($chain, $policy): ?PolicyInterface {
+        if ($actionId === 'outer') {
+            expect($chain->provideFor('inner'))->toBe($policy);
+            expect(fn () => $chain->provideFor('outer'))->toThrow(InvalidPolicyConfigurationException::class);
+
+            return $policy;
+        }
+
+        expect(fn () => $chain->provideFor('outer'))->toThrow(InvalidPolicyConfigurationException::class);
+
+        return $policy;
+    };
+
+    expect($chain->provideFor('outer'))->toBe($policy)
+        ->and($delegate->calls)->toBe(2);
+
+    $delegate->delegate = static fn (): PolicyInterface => $policy;
+    expect($chain->provideFor('outer'))->toBe($policy)
+        ->and($chain->provideFor('inner'))->toBe($policy);
+});

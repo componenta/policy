@@ -16,7 +16,7 @@ final class ResolutionScope
     private int $remaining = self::MAX_PROVIDER_VISITS;
     private int $depth = 0;
 
-    /** @var array<int, array<string, true>> */
+    /** @var array<string, array<int, true>> */
     private array $active = [];
 
     public function visit(): void
@@ -30,10 +30,10 @@ final class ResolutionScope
         --$this->remaining;
     }
 
-    public function enter(ProviderChain $chain, string $actionId): void
+    public function enter(ProviderChain $chain, string $actionId): int
     {
         $id = spl_object_id($chain);
-        if (isset($this->active[$id][$actionId])) {
+        if (isset($this->active[$actionId][$id])) {
             throw new InvalidPolicyConfigurationException(sprintf(
                 'Recursive policy provider resolution for action "%s".',
                 $actionId,
@@ -46,16 +46,17 @@ final class ResolutionScope
             ));
         }
 
-        $this->active[$id][$actionId] = true;
+        $this->active[$actionId][$id] = true;
         ++$this->depth;
+
+        return $id;
     }
 
-    public function leave(ProviderChain $chain, string $actionId): void
+    public function leave(int $id, string $actionId): void
     {
-        $id = spl_object_id($chain);
-        unset($this->active[$id][$actionId]);
-        if ($this->active[$id] === []) {
-            unset($this->active[$id]);
+        unset($this->active[$actionId][$id]);
+        if ($this->active[$actionId] === []) {
+            unset($this->active[$actionId]);
         }
         --$this->depth;
     }

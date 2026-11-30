@@ -34,6 +34,8 @@ final class ProviderBench
     private ArrayPolicyProvider $map;
     private AttributePolicyProvider $attributes;
     private CompositePolicyProvider $chain;
+    private CompositePolicyProvider $wideChain;
+    private CompositePolicyProvider $nestedChain;
     private AllOfPolicyProvider $all;
     private OneOfPolicyProvider $one;
     private PolicyEnforcer $enforcer;
@@ -50,6 +52,11 @@ final class ProviderBench
         ]);
         $this->attributes = new AttributePolicyProvider(new FakeFactory());
         $this->chain = new CompositePolicyProvider([$this->map, $this->attributes]);
+        $this->wideChain = new CompositePolicyProvider(array_fill(0, 20, $this->map));
+        $this->nestedChain = new CompositePolicyProvider([$this->map]);
+        for ($i = 1; $i < 10; ++$i) {
+            $this->nestedChain = new CompositePolicyProvider([$this->nestedChain]);
+        }
         $extra = new ArrayPolicyProvider($container, ['allow' => new RolePolicy('editor')]);
         $this->all = new AllOfPolicyProvider([$this->map, $extra]);
         $this->one = new OneOfPolicyProvider([$this->map, $extra]);
@@ -91,6 +98,16 @@ final class ProviderBench
     public function benchCompositeMiss(): void
     {
         $this->chain->provideFor('unmapped.action');
+    }
+
+    public function benchWideCompositeMiss(): void
+    {
+        $this->wideChain->provideFor('unmapped.action');
+    }
+
+    public function benchNestedCompositeMiss(): void
+    {
+        $this->nestedChain->provideFor('unmapped.action');
     }
 
     public function benchAllOfProviders(): void
