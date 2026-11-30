@@ -556,3 +556,115 @@ it('evaluates a late permission match and retains the complete requirement order
     expect($result)->toBeInstanceOf(DenyReason::class)
         ->and($result->value)->toBe('Requires at least one of permissions: ' . implode(', ', $names));
 });
+
+
+it('preserves independent membership and denial order for all subsets of numeric-looking permission names', function (ContainsMode $mode): void {
+    $names = ['0', '-0', '01', '1'];
+    $sets = [];
+    for ($mask = 0; $mask < 16; ++$mask) {
+        $sets[$mask] = [];
+        foreach ($names as $i => $name) {
+            if (($mask & (1 << $i)) !== 0) {
+                $sets[$mask][] = $name;
+            }
+        }
+    }
+
+    foreach ($sets as $requiredMask => $required) {
+        if ($requiredMask === 0) {
+            continue;
+        }
+        $policy = new PermissionPolicy(
+            array_map(static fn (string $name): FakePermission => new FakePermission($name), [...$required, $required[0]]),
+            $mode,
+        );
+        foreach ($sets as $heldMask => $held) {
+            $result = $policy->enforce(new FakeRole('reader', $held), $this->context);
+            $allowed = $mode === ContainsMode::ALL
+                ? ($heldMask & $requiredMask) === $requiredMask
+                : ($heldMask & $requiredMask) !== 0;
+            if ($allowed) {
+                expect($result)->toBeTrue();
+                continue;
+            }
+
+            $missing = $mode === ContainsMode::ANY
+                ? $required
+                : array_values(array_filter($required, static fn (string $name): bool => !in_array($name, $held, true)));
+            expect($result)->toBeInstanceOf(DenyReason::class)
+                ->and($result->value)->toBe(($mode === ContainsMode::ALL
+                    ? 'Missing required permissions: '
+                    : 'Requires at least one of permissions: ') . implode(', ', $missing));
+        }
+    }
+})->with([ContainsMode::ANY, ContainsMode::ALL]);
+
+/** Test source that suspends after yielding its first permission. */
+final class SuspendingPolicyPermissionSource implements PermissionCollectionInterface
+{
+    public int $reads = 0;
+
+    public function __construct(
+        private readonly string $first,
+        private readonly string $second,
+        private readonly ?Throwable $failure = null,
+    ) {}
+
+    public function getIterator(): Traversable
+    {
+        ++$this->reads;
+        yield $this->first => new FakePermission($this->first);
+        Fiber::suspend('paused');
+        if ($this->failure !== null) {
+            throw $this->failure;
+        }
+        yield $this->second => new FakePermission($this->second);
+    }
+
+    public function count(): int { return 2; }
+    public function toArray(): array { return iterator_to_array($this); }
+
+    public function contains(
+        PermissionInterface|PermissionCollectionInterface|string $permission,
+        ContainsMode $mode = ContainsMode::ANY,
+    ): bool {
+        return (new PermissionCollection($this))->contains($permission, $mode);
+    }
+}
+
+it('keeps matches local to each concurrent evaluation and discards partial matches after failure', function (ContainsMode $mode): void {
+    $policy = new PermissionPolicy([new FakePermission('read'), new FakePermission('write')], $mode);
+    $makeActor = static fn (PermissionCollectionInterface $permissions): PermissionAwareInterface =>
+        new readonly class($permissions) implements PermissionAwareInterface {
+            public function __construct(public PermissionCollectionInterface $permissions) {}
+        };
+    $allowed = new SuspendingPolicyPermissionSource('read', 'write');
+    $denied = new SuspendingPolicyPermissionSource('other', 'unrelated');
+    $empty = $makeActor(new PermissionCollection());
+    $context = $this->context;
+    $first = new Fiber(static fn () => $policy->enforce($makeActor($allowed), $context));
+    $second = new Fiber(static fn () => $policy->enforce($makeActor($denied), $context));
+
+    expect($first->start())->toBe('paused')
+        ->and($second->start())->toBe('paused')
+        ->and($policy->enforce($empty, $context))->toBeInstanceOf(DenyReason::class);
+    $second->resume();
+    $first->resume();
+    expect($second->getReturn())->toBeInstanceOf(DenyReason::class)
+        ->and($first->getReturn())->toBeTrue()
+        ->and($allowed->reads)->toBe(1)
+        ->and($denied->reads)->toBe(1)
+        ->and($policy->enforce($empty, $context))->toBeInstanceOf(DenyReason::class);
+
+    $failure = new RuntimeException('external permission source failed');
+    $broken = $makeActor(new SuspendingPolicyPermissionSource('read', 'write', $failure));
+    $third = new Fiber(static fn () => $policy->enforce($broken, $context));
+    expect($third->start())->toBe('paused');
+    try {
+        $third->resume();
+        test()->fail('Even a partial ANY match must not hide a source failure.');
+    } catch (RuntimeException $exception) {
+        expect($exception)->toBe($failure);
+    }
+    expect($policy->enforce($empty, $context))->toBeInstanceOf(DenyReason::class);
+})->with([ContainsMode::ANY, ContainsMode::ALL]);

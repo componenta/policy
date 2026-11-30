@@ -46,6 +46,9 @@ final class PolicyBench
     private PermissionPolicy $largeRequiredAny;
     private FakeActor $oneGrantActor;
     private FakeActor $lastGrantActor;
+    private FakeActor $halfGrantActor;
+    private FakeActor $almostAllGrantActor;
+    private FakeActor $allGrantActor;
     private HierarchyPolicy $hierarchy;
     private OwnerPolicy $owner;
     private CallbackPolicy $callback;
@@ -83,6 +86,18 @@ final class PolicyBench
         $this->largeRequiredAny = new PermissionPolicy($required, ContainsMode::ANY);
         $this->oneGrantActor = new FakeActor(1, new FakeRole('reader', ['sparse.0']));
         $this->lastGrantActor = new FakeActor(1, new FakeRole('reader', ['sparse.511']));
+        $this->halfGrantActor = new FakeActor(1, new FakeRole('reader', array_map(
+            static fn (int $id): string => 'sparse.' . $id,
+            range(0, 255),
+        )));
+        $this->almostAllGrantActor = new FakeActor(1, new FakeRole('reader', array_map(
+            static fn (int $id): string => 'sparse.' . $id,
+            range(0, 510),
+        )));
+        $this->allGrantActor = new FakeActor(1, new FakeRole('reader', array_map(
+            static fn (int $id): string => 'sparse.' . $id,
+            range(0, 511),
+        )));
         $this->hierarchy = new HierarchyPolicy();
         $this->owner = new OwnerPolicy();
         $this->callback = new CallbackPolicy(static fn (object $actor, ContextInterface $context): true|DenyReason =>
@@ -156,6 +171,30 @@ final class PolicyBench
     public function benchLargeRequiredAnyDenied(): void
     {
         $this->largeRequiredAny->enforce($this->actor, $this->context);
+    }
+
+    #[Bench\Revs(100)]
+    public function benchLargeRequiredAllOneGrant(): void
+    {
+        $this->largeRequiredAll->enforce($this->oneGrantActor, $this->context);
+    }
+
+    #[Bench\Revs(100)]
+    public function benchLargeRequiredAllHalfGranted(): void
+    {
+        $this->largeRequiredAll->enforce($this->halfGrantActor, $this->context);
+    }
+
+    #[Bench\Revs(100)]
+    public function benchLargeRequiredAllAlmostGranted(): void
+    {
+        $this->largeRequiredAll->enforce($this->almostAllGrantActor, $this->context);
+    }
+
+    #[Bench\Revs(100)]
+    public function benchLargeRequiredAllGranted(): void
+    {
+        $this->largeRequiredAll->enforce($this->allGrantActor, $this->context);
     }
 
     public function benchHierarchy(): void

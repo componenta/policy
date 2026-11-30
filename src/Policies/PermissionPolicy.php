@@ -41,7 +41,7 @@ use Componenta\Policy\Exception\InvalidPolicyConfigurationException;
 #[\Attribute(\Attribute::TARGET_METHOD | \Attribute::TARGET_CLASS)]
 final class PermissionPolicy extends AbstractPolicy
 {
-    /** @var array<array-key, bool> Required name index, initialized to false. */
+    /** @var array<array-key, true> Immutable required name index. */
     private readonly array $permissions;
 
     /**
@@ -53,7 +53,7 @@ final class PermissionPolicy extends AbstractPolicy
         PermissionInterface|PermissionCollectionInterface|array $permissions,
         private readonly ContainsMode $mode = ContainsMode::ALL,
     ) {
-        $this->permissions = array_fill_keys(self::permissionNames($permissions), false);
+        $this->permissions = array_fill_keys(self::permissionNames($permissions), true);
 
         if ($this->permissions === []) {
             throw new InvalidPolicyConfigurationException('PermissionPolicy requires at least one permission.');
@@ -66,9 +66,9 @@ final class PermissionPolicy extends AbstractPolicy
             return $this->deny('Guest actor has no permissions');
         }
 
-        $held = $this->matchPermissions($actor);
+        $matched = $this->matchPermissions($actor);
 
-        if ($held === null) {
+        if ($matched === null) {
             throw InvalidPolicyActorException::expected(
                 actor: $actor,
                 expectedType: PermissionAwareInterface::class . '|' . RoleAwareInterface::class . '|' . RoleCollectionAwareInterface::class . '|' . RoleCollectionInterface::class,
@@ -76,19 +76,21 @@ final class PermissionPolicy extends AbstractPolicy
         }
 
         if ($this->mode === ContainsMode::ANY) {
-            return in_array(true, $held, true)
+            return $matched !== []
                 ? true
-                : $this->deny('Requires at least one of permissions: ' . implode(', ', array_keys($held)));
+                : $this->deny('Requires at least one of permissions: ' . implode(', ', array_keys($this->permissions)));
         }
 
-        $missing = array_keys($held, false, true);
+        if (count($matched) === count($this->permissions)) {
+            return true;
+        }
 
-        return $missing === []
-            ? true
-            : $this->deny('Missing required permissions: ' . implode(', ', $missing));
+        $missing = $matched === [] ? $this->permissions : array_diff_key($this->permissions, $matched);
+
+        return $this->deny('Missing required permissions: ' . implode(', ', array_keys($missing)));
     }
 
-    /** @return array<array-key, bool>|null */
+    /** @return array<array-key, true>|null */
     private function matchPermissions(object $actor): ?array
     {
         $sources = RoleSources::extract($actor);
@@ -96,12 +98,13 @@ final class PermissionPolicy extends AbstractPolicy
             return null;
         }
 
-        $matches = $this->permissions;
+        // Keep only matched requirements; no per-evaluation copy of the full index.
+        $matches = [];
         $visited = [];
         $visitedRoles = [];
 
         if ($actor instanceof PermissionAwareInterface) {
-            self::matchCollection($matches, $visited, $actor->permissions);
+            $this->matchCollection($matches, $visited, $actor->permissions);
             if ($actor instanceof RoleInterface) {
                 $visitedRoles[spl_object_id($actor)] = $actor;
             }
@@ -109,12 +112,12 @@ final class PermissionPolicy extends AbstractPolicy
 
         if ($sources !== null) {
             foreach ($sources['roles'] as $role) {
-                self::matchRole($matches, $visited, $visitedRoles, $role);
+                $this->matchRole($matches, $visited, $visitedRoles, $role);
             }
 
             foreach ($sources['collections'] as $collection) {
                 foreach ($collection as $role) {
-                    self::matchRole($matches, $visited, $visitedRoles, CollectionElement::role($role));
+                    $this->matchRole($matches, $visited, $visitedRoles, CollectionElement::role($role));
                 }
             }
         }
@@ -123,11 +126,11 @@ final class PermissionPolicy extends AbstractPolicy
     }
 
     /**
-     * @param array<array-key, bool> $matches
+     * @param array<array-key, true> $matches
      * @param array<int, PermissionCollectionInterface> $visited
      * @param array<int, RoleInterface> $visitedRoles
      */
-    private static function matchRole(
+    private function matchRole(
         array &$matches,
         array &$visited,
         array &$visitedRoles,
@@ -141,14 +144,14 @@ final class PermissionPolicy extends AbstractPolicy
         // Retain the role itself: the same instance may occur in multiple sources,
         // and a lazy collection may otherwise release a role and reuse its ID.
         $visitedRoles[$id] = $role;
-        self::matchCollection($matches, $visited, $role->permissions);
+        $this->matchCollection($matches, $visited, $role->permissions);
     }
 
     /**
-     * @param array<array-key, bool> $matches
+     * @param array<array-key, true> $matches
      * @param array<int, PermissionCollectionInterface> $visited
      */
-    private static function matchCollection(array &$matches, array &$visited, PermissionCollectionInterface $source): void
+    private function matchCollection(array &$matches, array &$visited, PermissionCollectionInterface $source): void
     {
         $id = spl_object_id($source);
         if (isset($visited[$id])) {
@@ -163,15 +166,15 @@ final class PermissionPolicy extends AbstractPolicy
             // Iterate the smaller of the two maps. In particular, avoid scanning
             // all required permissions again for each small role collection.
             $held = $source->toArray();
-            if (count($held) <= count($matches)) {
+            if (count($held) <= count($this->permissions)) {
                 foreach ($held as $name => $permission) {
-                    if (isset($matches[$name])) {
+                    if (isset($this->permissions[$name])) {
                         $matches[$name] = true;
                     }
                 }
             } else {
-                foreach ($matches as $name => $matched) {
-                    if (!$matched && isset($held[$name])) {
+                foreach ($this->permissions as $name => $_) {
+                    if (!isset($matches[$name]) && isset($held[$name])) {
                         $matches[$name] = true;
                     }
                 }
@@ -183,7 +186,7 @@ final class PermissionPolicy extends AbstractPolicy
         // Custom collections retain full element validation and matching by name.
         foreach ($source as $permission) {
             $name = CollectionElement::permission($permission)->getName();
-            if (isset($matches[$name])) {
+            if (isset($this->permissions[$name])) {
                 $matches[$name] = true;
             }
         }
