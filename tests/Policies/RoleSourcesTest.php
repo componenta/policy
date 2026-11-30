@@ -117,7 +117,6 @@ it('distinguishes both direct role contracts instead of choosing a single interp
         public PermissionCollectionInterface $permissions {
             get => $this->role->permissions;
         }
-
     };
 
     foreach (['direct', 'user', 'owner'] as $name) {

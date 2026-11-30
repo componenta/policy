@@ -178,3 +178,53 @@ it('supports direct native attributes and factory-created policies with an expli
             new PlainHierarchyRole('editor'), $target,
         ))->toBeTrue();
 });
+
+
+#[Policy(HierarchyPolicy::class)]
+final class InjectedHierarchyAttributeTarget {}
+
+it('resolves a configured external hierarchy through the real DI container without affecting native attributes', function (): void {
+    $strategy = new GraphHierarchyProbe(['editor' => ['reader']]);
+    $composition = (new \Componenta\Config\ConfigFactory())->create(
+        new \Componenta\Config\Environment([]),
+        new \Componenta\Policy\ConfigProvider(),
+        static fn (): array => [
+            \Componenta\Config\ConfigKey::DEPENDENCIES => [
+                \Componenta\Config\ConfigKey::SERVICES => [
+                    RoleHierarchyInterface::class => $strategy,
+                ],
+            ],
+        ],
+    );
+    $enforcer = (new \Componenta\DI\ContainerFactory())
+        ->create($composition->config, $composition->dependencies)
+        ->get(\Componenta\Policy\PolicyEnforcer::class);
+
+    $editor = new PlainHierarchyRole('editor');
+    $reader = new PlainHierarchyRole('reader');
+    $target = [HierarchyPolicy::ATTR_TARGET => $reader];
+
+    expect($enforcer->can(InjectedHierarchyAttributeTarget::class, $editor, $target))->toBeTrue()
+        ->and($strategy->comparisons)->toBe([[$editor, $reader]])
+        ->and(fn () => $enforcer->can(NativeHierarchyAttributeTarget::class, $editor, $target))
+        ->toThrow(UnsupportedRoleHierarchyException::class)
+        ->and($strategy->comparisons)->toBe([[$editor, $reader]]);
+});
+
+it('retains native comparison when DI constructs the policy without a configured strategy', function (): void {
+    $composition = (new \Componenta\Config\ConfigFactory())->create(
+        new \Componenta\Config\Environment([]),
+        new \Componenta\Policy\ConfigProvider(),
+    );
+    $enforcer = (new \Componenta\DI\ContainerFactory())
+        ->create($composition->config, $composition->dependencies)
+        ->get(\Componenta\Policy\PolicyEnforcer::class);
+
+    $editor = new NativeHierarchyProbeRole('editor', ['reader']);
+    $reader = new PlainHierarchyRole('reader');
+
+    expect($enforcer->can(InjectedHierarchyAttributeTarget::class, $editor, [
+        HierarchyPolicy::ATTR_TARGET => $reader,
+    ]))->toBeTrue()
+        ->and($editor->comparisons)->toBe([$reader]);
+});
