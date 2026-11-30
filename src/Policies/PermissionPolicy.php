@@ -166,6 +166,21 @@ final class PermissionPolicy extends AbstractPolicy
         // Retain the collection until the evaluation ends so IDs cannot be reused.
         $visited[$id] = $source;
 
+        if ($source instanceof PermissionCollection) {
+            // The built-in collection validates all indexed names on export.
+            // Match only the required keys without constructing an iterator or
+            // reading every permission object's name a second time.
+            $held = $source->toArray();
+            foreach ($matches as $name => $matched) {
+                if (!$matched && isset($held[$name])) {
+                    $matches[$name] = true;
+                }
+            }
+
+            return;
+        }
+
+        // Custom collections retain full element validation and matching by name.
         foreach ($source as $permission) {
             $name = CollectionElement::permission($permission)->getName();
             if (isset($matches[$name])) {

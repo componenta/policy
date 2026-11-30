@@ -282,3 +282,24 @@ it('matches numeric permission names without conflating distinct strings', funct
         ->and((new PermissionPolicy(new FakePermission('001')))->enforce($actor, $this->context))
         ->toBeInstanceOf(DenyReason::class);
 });
+
+
+it('matches required names in built-in collections without reading an already validated name twice', function (): void {
+    $permission = new class implements \Componenta\Policy\Permission\PermissionInterface {
+        public int $reads = 0;
+        public function getName(): string { ++$this->reads; return 'posts.read'; }
+    };
+    $held = new \Componenta\Policy\Permission\PermissionCollection([$permission]);
+    $actor = new readonly class($held) implements \Componenta\Policy\Actor\PermissionAwareInterface {
+        public function __construct(public \Componenta\Policy\Permission\PermissionCollectionInterface $permissions) {}
+    };
+    $policy = new PermissionPolicy(new FakePermission('posts.read'));
+    $permission->reads = 0;
+
+    expect($policy->enforce($actor, new Context()))->toBeTrue()
+        ->and($permission->reads)->toBe(1);
+
+    $held->remove('posts.read');
+    expect($policy->enforce($actor, new Context()))->toBeInstanceOf(DenyReason::class)
+        ->and($permission->reads)->toBe(1);
+});
