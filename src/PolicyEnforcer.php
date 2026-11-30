@@ -11,6 +11,7 @@ use Componenta\Policy\Exception\AccessDenied;
 use Componenta\Policy\Exception\AccessDeniedException;
 use Componenta\Policy\Exception\DenyReason;
 use Componenta\Policy\Exception\PolicyExceptionInterface;
+use Componenta\Policy\Exception\ReservedPolicyContextAttributeException;
 
 /**
  * Entry point for policy evaluation.
@@ -46,8 +47,8 @@ use Componenta\Policy\Exception\PolicyExceptionInterface;
 final readonly class PolicyEnforcer
 {
     /**
-     * Context attribute that overrides {@see MissingPolicyBehavior} for a single call.
-     * Only values of type {@see MissingPolicyBehavior} are honoured; other values are ignored.
+     * @deprecated Legacy reserved key. Pass trusted behavior via the constructor or withBehavior().
+     * Contexts containing this key are rejected rather than silently changing the decision.
      */
     public const string ATTR_MISSING_POLICY_BEHAVIOR = '__MISSING_POLICY_BEHAVIOR';
 
@@ -93,11 +94,11 @@ final readonly class PolicyEnforcer
         object $actor,
         ContextInterface|array $context = [],
     ): true|AccessDenied {
-        [$context, $behavior] = $this->resolveContextAndBehavior($actionId, $context);
+        $context = $this->resolveContext($actionId, $context);
         $policy = $this->provider->provideFor($actionId);
 
         if ($policy === null) {
-            return $this->handleMissingPolicy($actionId, $actor, $context, $behavior);
+            return $this->handleMissingPolicy($actionId, $actor, $context, $this->behavior);
         }
 
         $result = $policy->enforce($actor, $context);
@@ -174,45 +175,21 @@ final readonly class PolicyEnforcer
         );
     }
 
-    /**
-     * Normalises the context into a {@see ContextInterface}, extracting and
-     * stripping the per-call behaviour override if it is a valid enum value.
-     *
-     * Invalid override values are ignored intentionally: the override is an
-     * optional per-call hint, not required policy input.
-     *
-     * @param ContextInterface|array<string, mixed> $context
-     *
-     * @return array{ContextInterface, MissingPolicyBehavior}
-     */
-    private function resolveContextAndBehavior(
-        string $actionId,
-        ContextInterface|array $context,
-    ): array {
-        $behavior = $this->behavior;
-
+    /** @param ContextInterface|array<string, mixed> $context */
+    private function resolveContext(string $actionId, ContextInterface|array $context): ContextInterface
+    {
         if (is_array($context)) {
-            if (isset($context[self::ATTR_MISSING_POLICY_BEHAVIOR]) || array_key_exists(self::ATTR_MISSING_POLICY_BEHAVIOR, $context)) {
-                $override = $context[self::ATTR_MISSING_POLICY_BEHAVIOR];
-                unset($context[self::ATTR_MISSING_POLICY_BEHAVIOR]);
-
-                if ($override instanceof MissingPolicyBehavior) {
-                    $behavior = $override;
-                }
+            if (array_key_exists(self::ATTR_MISSING_POLICY_BEHAVIOR, $context)) {
+                throw new ReservedPolicyContextAttributeException(self::ATTR_MISSING_POLICY_BEHAVIOR);
             }
 
-            return [$this->factory->create($actionId, $context), $behavior];
+            $context = $this->factory->create($actionId, $context);
         }
 
         if ($context->hasAttribute(self::ATTR_MISSING_POLICY_BEHAVIOR)) {
-            $override = $context->getAttribute(self::ATTR_MISSING_POLICY_BEHAVIOR);
-            $context = $context->withoutAttribute(self::ATTR_MISSING_POLICY_BEHAVIOR);
-
-            if ($override instanceof MissingPolicyBehavior) {
-                $behavior = $override;
-            }
+            throw new ReservedPolicyContextAttributeException(self::ATTR_MISSING_POLICY_BEHAVIOR);
         }
 
-        return [$context, $behavior];
+        return $context;
     }
 }
