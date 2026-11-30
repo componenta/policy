@@ -507,3 +507,39 @@ it('captures array requirements once per entry while retaining distinct numeric 
         ->and($policy->enforce(new FakeRole('editor', ['1', '01']), $this->context))->toBeTrue()
         ->and($policy->enforce(new FakeRole('reader', ['1']), $this->context))->toBeInstanceOf(DenyReason::class);
 });
+
+
+it('reuses the requirement index without retaining matches across checks', function (ContainsMode $mode): void {
+    $required = array_map(static fn (string $name): FakePermission => new FakePermission($name), ['01', '1', '0', '-0', '01']);
+    $policy = new PermissionPolicy($required, $mode);
+    $held = new PermissionCollection();
+    $actor = new readonly class($held) implements PermissionAwareInterface {
+        public function __construct(public PermissionCollectionInterface $permissions) {}
+    };
+
+    foreach ($required as $permission) {
+        $held->add($permission);
+    }
+    expect($policy->enforce($actor, $this->context))->toBeTrue();
+
+    foreach ($required as $permission) {
+        $held->remove($permission);
+    }
+    $result = $policy->enforce($actor, $this->context);
+    expect($result)->toBeInstanceOf(DenyReason::class)
+        ->and($result->value)->toBe(($mode === ContainsMode::ALL
+            ? 'Missing required permissions: '
+            : 'Requires at least one of permissions: ') . '01, 1, 0, -0');
+
+    $held->add(new FakePermission('1'));
+    $result = $policy->enforce($actor, $this->context);
+    if ($mode === ContainsMode::ALL) {
+        expect($result)->toBeInstanceOf(DenyReason::class)
+            ->and($result->value)->toBe('Missing required permissions: 01, 0, -0');
+    } else {
+        expect($result)->toBeTrue();
+    }
+
+    $held->remove('1');
+    expect($policy->enforce($actor, $this->context))->toBeInstanceOf(DenyReason::class);
+})->with([ContainsMode::ANY, ContainsMode::ALL]);

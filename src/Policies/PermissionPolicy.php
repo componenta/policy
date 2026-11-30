@@ -41,7 +41,7 @@ use Componenta\Policy\Exception\InvalidPolicyConfigurationException;
 #[\Attribute(\Attribute::TARGET_METHOD | \Attribute::TARGET_CLASS)]
 final class PermissionPolicy extends AbstractPolicy
 {
-    /** @var list<string> Canonical required names captured at construction. */
+    /** @var array<array-key, bool> Required name index, initialized to false. */
     private readonly array $permissions;
 
     /**
@@ -53,7 +53,7 @@ final class PermissionPolicy extends AbstractPolicy
         PermissionInterface|PermissionCollectionInterface|array $permissions,
         private readonly ContainsMode $mode = ContainsMode::ALL,
     ) {
-        $this->permissions = array_values(array_unique(self::permissionNames($permissions)));
+        $this->permissions = array_fill_keys(self::permissionNames($permissions), false);
 
         if ($this->permissions === []) {
             throw new InvalidPolicyConfigurationException('PermissionPolicy requires at least one permission.');
@@ -77,8 +77,8 @@ final class PermissionPolicy extends AbstractPolicy
 
         $missing = [];
 
-        foreach ($this->permissions as $name) {
-            if ($held[$name]) {
+        foreach ($held as $name => $matched) {
+            if ($matched) {
                 if ($this->mode === ContainsMode::ANY) {
                     return true;
                 }
@@ -107,7 +107,7 @@ final class PermissionPolicy extends AbstractPolicy
             return null;
         }
 
-        $matches = array_fill_keys($this->permissions, false);
+        $matches = $this->permissions;
         $visited = [];
         $visitedRoles = [];
 
