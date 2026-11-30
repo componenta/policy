@@ -107,3 +107,53 @@ it('reports identical lazy factory-result errors through configured and direct p
             ->toThrow(\Componenta\Policy\Exception\InvalidPolicyFactoryResultException::class);
     }
 });
+
+
+#[\Componenta\Policy\Policies\Deny('attribute denial')]
+final class ConfiguredPolicyPriorityTarget {}
+
+final class ConfiguredPolicyPriorityProvider implements \Componenta\Policy\PolicyProviderInterface
+{
+    public array $calls = [];
+    public function provideFor(string $actionId): ?\Componenta\Policy\PolicyInterface
+    {
+        $this->calls[] = $actionId;
+
+        return $actionId === ConfiguredPolicyPriorityTarget::class
+            ? new \Componenta\Policy\Policies\Deny('custom provider denial')
+            : null;
+    }
+}
+
+it('keeps configured maps, custom providers and native attributes in documented priority order', function (): void {
+    $custom = new ConfiguredPolicyPriorityProvider();
+    $factory = new FakeFactory();
+    $services = new FakeContainer([
+        FactoryInterface::class => $factory,
+        ConfiguredPolicyPriorityProvider::class => $custom,
+    ]);
+    $action = ConfiguredPolicyPriorityTarget::class;
+    $resolve = static fn (array $config) => (new PolicyProviderFactory())(new ContainerValue(
+        $services,
+        new Config([ConfigKey::POLICY => $config], new \Componenta\Config\Environment([])),
+    ));
+    $actor = new stdClass();
+    $context = new Context();
+
+    $mapped = $resolve([
+        ConfigKey::POLICIES => [$action => new Allow()],
+        ConfigKey::PROVIDERS => [ConfiguredPolicyPriorityProvider::class],
+    ]);
+    expect($mapped->provideFor($action)?->enforce($actor, $context))->toBeTrue()
+        ->and($custom->calls)->toBe([]);
+
+    $customOnly = $resolve([ConfigKey::PROVIDERS => [ConfiguredPolicyPriorityProvider::class]]);
+    $customResult = $customOnly->provideFor($action)?->enforce($actor, $context);
+    expect($customResult)->toBeInstanceOf(\Componenta\Policy\Exception\DenyReason::class)
+        ->and($customResult->value)->toBe('custom provider denial')
+        ->and($custom->calls)->toBe([$action]);
+
+    $attribute = $resolve([])->provideFor($action)?->enforce($actor, $context);
+    expect($attribute)->toBeInstanceOf(\Componenta\Policy\Exception\DenyReason::class)
+        ->and($attribute->value)->toBe('attribute denial');
+});

@@ -18,7 +18,7 @@ use Componenta\Policy\Permission\PermissionCollection;
 use Componenta\Policy\Permission\PermissionCollectionInterface;
 use Componenta\Policy\Permission\PermissionInterface;
 use Componenta\Policy\Policies\Internal\RoleSources;
-use InvalidArgumentException;
+use Componenta\Policy\Exception\InvalidPolicyConfigurationException;
 
 /**
  * Checks the actor against the required permissions in
@@ -45,7 +45,7 @@ final class PermissionPolicy extends AbstractPolicy
     /**
      * @param PermissionInterface|PermissionCollectionInterface|array<array-key, mixed> $permissions
      *
-     * @throws InvalidArgumentException If the permission list is empty or contains invalid values.
+     * @throws InvalidPolicyConfigurationException If the permission list is empty or contains invalid values.
      */
     public function __construct(
         PermissionInterface|PermissionCollectionInterface|array $permissions,
@@ -54,7 +54,7 @@ final class PermissionPolicy extends AbstractPolicy
         $this->permissions = array_values(array_unique(self::permissionNames(self::normalizePermissions($permissions))));
 
         if ($this->permissions === []) {
-            throw new InvalidArgumentException('PermissionPolicy requires at least one permission.');
+            throw new InvalidPolicyConfigurationException('PermissionPolicy requires at least one permission.');
         }
     }
 
@@ -145,7 +145,7 @@ final class PermissionPolicy extends AbstractPolicy
 
         foreach ($permissions as $permission) {
             if (!$permission instanceof PermissionInterface) {
-                throw new InvalidArgumentException('PermissionPolicy expects permissions to implement PermissionInterface.');
+                throw new InvalidPolicyConfigurationException('PermissionPolicy expects permissions to implement PermissionInterface.');
             }
         }
 

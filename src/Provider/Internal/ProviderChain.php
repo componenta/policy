@@ -8,7 +8,7 @@ use Componenta\Policy\Exception\PolicyProviderCapacityException;
 use Componenta\Policy\Internal\ActionId;
 use Componenta\Policy\PolicyInterface;
 use Componenta\Policy\PolicyProviderInterface;
-use InvalidArgumentException;
+use Componenta\Policy\Exception\InvalidPolicyConfigurationException;
 
 /** @internal Shared registration and cycle validation for built-in provider chains. */
 abstract class ProviderChain implements PolicyProviderInterface
@@ -91,7 +91,7 @@ abstract class ProviderChain implements PolicyProviderInterface
             $current = array_pop($pending);
 
             if ($current === $this) {
-                throw new InvalidArgumentException('Circular policy provider registration.');
+                throw new InvalidPolicyConfigurationException('Circular policy provider registration.');
             }
 
             $id = spl_object_id($current);

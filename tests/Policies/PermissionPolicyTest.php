@@ -303,3 +303,39 @@ it('matches required names in built-in collections without reading an already va
     expect($policy->enforce($actor, new Context()))->toBeInstanceOf(DenyReason::class)
         ->and($permission->reads)->toBe(1);
 });
+
+
+it('propagates a permission source failure even when another source could grant access', function (): void {
+    $failure = new RuntimeException('Permission source unavailable');
+    $held = new class($failure) implements \Componenta\Policy\Permission\PermissionCollectionInterface {
+        public function __construct(private RuntimeException $failure) {}
+        public function getIterator(): Traversable
+        {
+            yield new FakePermission('posts.read');
+            throw $this->failure;
+        }
+        public function count(): int { return 1; }
+        public function toArray(): array { throw $this->failure; }
+        public function contains(
+            \Componenta\Policy\Permission\PermissionInterface|\Componenta\Policy\Permission\PermissionCollectionInterface|string $permission,
+            ContainsMode $mode = ContainsMode::ANY,
+        ): bool {
+            throw $this->failure;
+        }
+    };
+    $actor = new readonly class($held) implements \Componenta\Policy\Actor\PermissionAwareInterface, \Componenta\Policy\Actor\RoleAwareInterface {
+        public \Componenta\Policy\Actor\RoleInterface $role;
+        public function __construct(public \Componenta\Policy\Permission\PermissionCollectionInterface $permissions)
+        {
+            $this->role = new FakeRole('editor', ['posts.read']);
+        }
+    };
+    $policy = new PermissionPolicy(new FakePermission('posts.read'), ContainsMode::ANY);
+
+    try {
+        $policy->enforce($actor, new Context());
+        test()->fail('An unavailable permission source must not produce an allow decision.');
+    } catch (RuntimeException $exception) {
+        expect($exception)->toBe($failure);
+    }
+});

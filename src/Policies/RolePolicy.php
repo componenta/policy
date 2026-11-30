@@ -14,7 +14,7 @@ use Componenta\Policy\Exception\DenyReason;
 use Componenta\Policy\Exception\InvalidPolicyActorException;
 use Componenta\Policy\Internal\CollectionElement;
 use Componenta\Policy\Policies\Internal\RoleSources;
-use InvalidArgumentException;
+use Componenta\Policy\Exception\InvalidPolicyConfigurationException;
 
 /**
  * Allows the action when the actor's role name is in the configured allowlist.
@@ -36,7 +36,7 @@ final class RolePolicy extends AbstractPolicy
     /**
      * @param string|string[] $roles Role name(s) granted access.
      *
-     * @throws InvalidArgumentException If an array contains a non-string role name.
+     * @throws InvalidPolicyConfigurationException If an array contains a non-string role name.
      */
     public function __construct(string|array $roles)
     {
@@ -44,7 +44,7 @@ final class RolePolicy extends AbstractPolicy
 
         foreach ((array) $roles as $role) {
             if (!is_string($role)) {
-                throw new InvalidArgumentException(sprintf(
+                throw new InvalidPolicyConfigurationException(sprintf(
                     'RolePolicy expects role names to be strings; %s given.',
                     get_debug_type($role),
                 ));
