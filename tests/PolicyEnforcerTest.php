@@ -74,33 +74,46 @@ describe('missing policy behavior', function () {
         expect($enforcer->check('unmapped', policyTestActor()))->toBeTrue();
     });
 
-    it('rejects legacy behavior overrides without consulting a provider', function (mixed $override, bool $asObject, MissingPolicyBehavior $behavior): void {
-        $provider = new FakeProvider(['mapped' => RecordingPolicy::allow()]);
-        $enforcer = new PolicyEnforcer($provider, behavior: $behavior);
-        $attributes = [PolicyEnforcer::ATTR_MISSING_POLICY_BEHAVIOR => $override];
+    it('never derives missing-policy behavior from attributes', function (mixed $value, bool $asObject): void {
+        $attributes = ['__MISSING_POLICY_BEHAVIOR' => $value];
         $context = $asObject ? new Context($attributes) : $attributes;
+        $actor = policyTestActor();
 
-        foreach (['unmapped', 'mapped'] as $action) {
-            expect(fn () => $enforcer->can($action, policyTestActor(), $context))
-                ->toThrow(\Componenta\Policy\Exception\ReservedPolicyContextAttributeException::class);
-        }
-        expect($provider->calls)->toBe([]);
+        $strict = policyEnforcerForTests();
+        expect($strict->can('unmapped', $actor, $context))->toBeFalse()
+            ->and($strict->check('unmapped', $actor, $context))->toBeInstanceOf(AccessDenied::class)
+            ->and(fn () => $strict->enforce('unmapped', $actor, $context))->toThrow(AccessDeniedException::class);
+
+        $permissive = $strict->withBehavior(MissingPolicyBehavior::ALLOW);
+        expect($permissive->can('unmapped', $actor, $context))->toBeTrue()
+            ->and($permissive->check('unmapped', $actor, $context))->toBeTrue();
+        $permissive->enforce('unmapped', $actor, $context);
     })->with([MissingPolicyBehavior::ALLOW, MissingPolicyBehavior::DENY, 'allow', null])
-        ->with([false, true])
-        ->with([MissingPolicyBehavior::DENY, MissingPolicyBehavior::ALLOW]);
+        ->with([false, true]);
 
-    it('rejects a legacy behavior override introduced by a custom context factory', function (): void {
-        $provider = new FakeProvider();
+    it('treats a formerly special attribute as ordinary policy data', function (bool $asObject): void {
+        $spy = new ContextCapturingPolicy();
+        $attributes = ['__MISSING_POLICY_BEHAVIOR' => MissingPolicyBehavior::DENY, 'foo' => 'bar'];
+        $context = $asObject ? new Context($attributes) : $attributes;
+        $enforcer = policyEnforcerForTests(['mapped' => $spy]);
+
+        $enforcer->check('mapped', policyTestActor(), $context);
+        expect($spy->lastContext?->toArray())->toBe($attributes);
+        if ($asObject) {
+            expect($spy->lastContext)->toBe($context);
+        }
+    })->with([false, true]);
+
+    it('does not take authorization behavior from a custom context factory', function (): void {
         $factory = new class implements ContextFactoryInterface {
             public function create(string $actionId, array $attributes = []): ContextInterface
             {
-                return new Context([PolicyEnforcer::ATTR_MISSING_POLICY_BEHAVIOR => MissingPolicyBehavior::ALLOW]);
+                return new Context(['__MISSING_POLICY_BEHAVIOR' => MissingPolicyBehavior::ALLOW]);
             }
         };
+        $enforcer = new PolicyEnforcer(new FakeProvider(), $factory);
 
-        expect(fn () => (new PolicyEnforcer($provider, $factory))->can('unmapped', policyTestActor()))
-            ->toThrow(\Componenta\Policy\Exception\ReservedPolicyContextAttributeException::class);
-        expect($provider->calls)->toBe([]);
+        expect($enforcer->can('unmapped', policyTestActor()))->toBeFalse();
     });
 });
 

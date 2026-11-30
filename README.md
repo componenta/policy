@@ -90,7 +90,7 @@ $enforcer->enforce('posts.update', $user, [
 - `enforce()` throws `AccessDeniedException` for a normal denial. Its details (including actor, context and internal reason) are for trusted application handling, not automatic serialization or disclosure to API clients.
 - policy usage/configuration exceptions are not converted into denials. Built-in provider configuration and invalid factory results are reported as `InvalidPolicyConfigurationException` (an `InvalidArgumentException`) and `InvalidPolicyFactoryResultException` (an `UnexpectedValueException`); both implement `PolicyExceptionInterface`. Exceptions from external collaborators may propagate unchanged. The callback adapter explicitly wraps foreign callback errors.
 
-Missing policies follow `MissingPolicyBehavior`. The default is `DENY`. Configure behavior in trusted application code through the enforcer constructor, DI configuration, or `withBehavior()`. The former `ATTR_MISSING_POLICY_BEHAVIOR` context key is reserved and rejected (including `null`); migrate per-call overrides to a separately configured enforcer. Do not forward client-controlled attribute bags or construct actors from unverified request data. Keep `DENY` as the default for protected actions.
+Missing policies follow `MissingPolicyBehavior`. The default is `DENY`. Configure behavior in trusted application code through the enforcer constructor, DI configuration, or `withBehavior()`. Context attributes are policy data only and cannot override the enforcer's missing-policy behavior. Do not forward client-controlled attribute bags or construct actors from unverified request data. Keep `DENY` as the default for protected actions.
 
 ## Built-in policies
 

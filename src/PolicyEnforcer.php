@@ -12,7 +12,6 @@ use Componenta\Policy\Exception\AccessDenied;
 use Componenta\Policy\Exception\AccessDeniedException;
 use Componenta\Policy\Exception\DenyReason;
 use Componenta\Policy\Exception\PolicyExceptionInterface;
-use Componenta\Policy\Exception\ReservedPolicyContextAttributeException;
 
 /**
  * Entry point for policy evaluation.
@@ -47,12 +46,6 @@ use Componenta\Policy\Exception\ReservedPolicyContextAttributeException;
  */
 final readonly class PolicyEnforcer
 {
-    /**
-     * @deprecated Legacy reserved key. Pass trusted behavior via the constructor or withBehavior().
-     * Contexts containing this key are rejected rather than silently changing the decision.
-     */
-    public const string ATTR_MISSING_POLICY_BEHAVIOR = '__MISSING_POLICY_BEHAVIOR';
-
     public function __construct(
         private PolicyProviderInterface $provider,
         private ContextFactoryInterface $factory = new ContextFactory,
@@ -172,18 +165,6 @@ final readonly class PolicyEnforcer
     {
         ActionId::validate($actionId);
 
-        if (is_array($context)) {
-            if (array_key_exists(self::ATTR_MISSING_POLICY_BEHAVIOR, $context)) {
-                throw new ReservedPolicyContextAttributeException(self::ATTR_MISSING_POLICY_BEHAVIOR);
-            }
-
-            $context = $this->factory->create($actionId, $context);
-        }
-
-        if ($context->hasAttribute(self::ATTR_MISSING_POLICY_BEHAVIOR)) {
-            throw new ReservedPolicyContextAttributeException(self::ATTR_MISSING_POLICY_BEHAVIOR);
-        }
-
-        return $context;
+        return is_array($context) ? $this->factory->create($actionId, $context) : $context;
     }
 }
