@@ -8,6 +8,7 @@ use Componenta\Policy\Attribute\OneOf;
 use Componenta\Policy\Attribute\Policy;
 use Componenta\Policy\Context\Context;
 use Componenta\Policy\Context\ContextInterface;
+use Componenta\Policy\Exception\DenyReason;
 use Componenta\Policy\Policies\Allow;
 use Componenta\Policy\Policies\Deny;
 use Componenta\Policy\PolicyInterface;
@@ -57,7 +58,7 @@ it('returns the method-level attribute policy configured with its attribute argu
     $other = new FakeActor(2, new FakeRole('user'));
 
     expect($policy->enforce($admin, new Context()))->toBeTrue()
-        ->and($policy->enforce($other, new Context()))->not->toBeTrue();
+        ->and($policy->enforce($other, new Context()))->toBeInstanceOf(DenyReason::class);
 });
 
 it('combines multiple method-level policy attributes with AND semantics', function () {
@@ -69,8 +70,8 @@ it('combines multiple method-level policy attributes with AND semantics', functi
     $userWithPermission = new FakeActor(2, new FakeRole('user', ['posts.update']));
     $satisfiesBoth = new FakeActor(3, new FakeRole('editor', ['posts.update']));
 
-    expect($policy->enforce($editorWithoutPermission, new Context()))->not->toBeTrue()
-        ->and($policy->enforce($userWithPermission, new Context()))->not->toBeTrue()
+    expect($policy->enforce($editorWithoutPermission, new Context()))->toBeInstanceOf(DenyReason::class)
+        ->and($policy->enforce($userWithPermission, new Context()))->toBeInstanceOf(DenyReason::class)
         ->and($policy->enforce($satisfiesBoth, new Context()))->toBeTrue();
 });
 
@@ -89,7 +90,7 @@ it('extracts class-level attributes when actionId is the class name', function (
     $other = new FakeActor(2, new FakeRole('user'));
 
     expect($policy->enforce($admin, new Context()))->toBeTrue()
-        ->and($policy->enforce($other, new Context()))->not->toBeTrue();
+        ->and($policy->enforce($other, new Context()))->toBeInstanceOf(DenyReason::class);
 });
 
 it('resolves a OneOf composite with OR semantics over its nested policies', function () {
@@ -103,7 +104,7 @@ it('resolves a OneOf composite with OR semantics over its nested policies', func
 
     expect($policy->enforce($admin, new Context()))->toBeTrue()
         ->and($policy->enforce($owner, new Context()))->toBeTrue()
-        ->and($policy->enforce($guest, new Context()))->not->toBeTrue();
+        ->and($policy->enforce($guest, new Context()))->toBeInstanceOf(DenyReason::class);
 });
 
 describe('class-hierarchy attribute discovery', function () {
@@ -114,7 +115,7 @@ describe('class-hierarchy attribute discovery', function () {
 
         expect($policy)->toBeInstanceOf(PolicyInterface::class)
             ->and($policy->enforce($admin, new Context()))->toBeTrue()
-            ->and($policy->enforce($other, new Context()))->not->toBeTrue();
+            ->and($policy->enforce($other, new Context()))->toBeInstanceOf(DenyReason::class);
     });
 
     it('combines child-class and parent-class policies with AND semantics', function () {
@@ -126,8 +127,8 @@ describe('class-hierarchy attribute discovery', function () {
         $moderator = new FakeActor(1, new FakeRole('moderator'));
         $admin = new FakeActor(2, new FakeRole('admin'));
 
-        expect($policy->enforce($moderator, new Context()))->not->toBeTrue()
-            ->and($policy->enforce($admin, new Context()))->not->toBeTrue();
+        expect($policy->enforce($moderator, new Context()))->toBeInstanceOf(DenyReason::class)
+            ->and($policy->enforce($admin, new Context()))->toBeInstanceOf(DenyReason::class);
     });
 });
 
@@ -187,7 +188,7 @@ it('rejects ambiguous direct and nested declarations without resolving the refer
 it('preserves AND semantics when direct policies and references are declared separately', function (): void {
     $policy = $this->provider->provideFor(AmbiguousPolicyAttributeTarget::class . '::explicit');
 
-    expect($policy?->enforce(new stdClass(), new Context()))->not->toBeTrue();
+    expect($policy?->enforce(new stdClass(), new Context()))->toBeInstanceOf(DenyReason::class);
 });
 
 
