@@ -41,7 +41,7 @@ use Componenta\Policy\Exception\InvalidPolicyConfigurationException;
 #[\Attribute(\Attribute::TARGET_METHOD | \Attribute::TARGET_CLASS)]
 final class PermissionPolicy extends AbstractPolicy
 {
-    /** @var array<array-key, true> Immutable required name index. */
+    /** @var array<array-key, false> Immutable required name index. */
     private readonly array $permissions;
 
     /**
@@ -53,7 +53,7 @@ final class PermissionPolicy extends AbstractPolicy
         PermissionInterface|PermissionCollectionInterface|array $permissions,
         private readonly ContainsMode $mode = ContainsMode::ALL,
     ) {
-        $this->permissions = array_fill_keys(self::permissionNames($permissions), true);
+        $this->permissions = array_fill_keys(self::permissionNames($permissions), false);
 
         if ($this->permissions === []) {
             throw new InvalidPolicyConfigurationException('PermissionPolicy requires at least one permission.');
@@ -81,16 +81,14 @@ final class PermissionPolicy extends AbstractPolicy
                 : $this->deny('Requires at least one of permissions: ' . implode(', ', array_keys($this->permissions)));
         }
 
-        if (count($matched) === count($this->permissions)) {
-            return true;
-        }
+        $missing = array_keys($matched, false, true);
 
-        $missing = $matched === [] ? $this->permissions : array_diff_key($this->permissions, $matched);
-
-        return $this->deny('Missing required permissions: ' . implode(', ', array_keys($missing)));
+        return $missing === []
+            ? true
+            : $this->deny('Missing required permissions: ' . implode(', ', $missing));
     }
 
-    /** @return array<array-key, true>|null */
+    /** @return array<array-key, bool>|null */
     private function matchPermissions(object $actor): ?array
     {
         $sources = RoleSources::extract($actor);
@@ -98,8 +96,8 @@ final class PermissionPolicy extends AbstractPolicy
             return null;
         }
 
-        // Keep only matched requirements; no per-evaluation copy of the full index.
-        $matches = [];
+        // ANY needs only the matching keys; ALL tracks missing requirements as well.
+        $matches = $this->mode === ContainsMode::ANY ? [] : $this->permissions;
         $visited = [];
         $visitedRoles = [];
 
@@ -126,7 +124,7 @@ final class PermissionPolicy extends AbstractPolicy
     }
 
     /**
-     * @param array<array-key, true> $matches
+     * @param array<array-key, bool> $matches
      * @param array<int, PermissionCollectionInterface> $visited
      * @param array<int, RoleInterface> $visitedRoles
      */
@@ -148,7 +146,7 @@ final class PermissionPolicy extends AbstractPolicy
     }
 
     /**
-     * @param array<array-key, true> $matches
+     * @param array<array-key, bool> $matches
      * @param array<int, PermissionCollectionInterface> $visited
      */
     private function matchCollection(array &$matches, array &$visited, PermissionCollectionInterface $source): void
@@ -174,7 +172,7 @@ final class PermissionPolicy extends AbstractPolicy
                 }
             } else {
                 foreach ($this->permissions as $name => $_) {
-                    if (!isset($matches[$name]) && isset($held[$name])) {
+                    if (!($matches[$name] ?? false) && isset($held[$name])) {
                         $matches[$name] = true;
                     }
                 }
