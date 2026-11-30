@@ -138,6 +138,32 @@ Use `#[HierarchyPolicy]` for native comparison, or
 `#[Policy(HierarchyPolicy::class)]` with a configured hierarchy service in DI
 for external comparison. The constructor also accepts an explicit strategy.
 
+Three immutable strategies are available in the `Componenta\Policy\Actor` namespace:
+
+- `RankRoleHierarchy`: a map of canonical role names to integer ranks (negative and zero ranks are valid). A higher rank strictly outranks a lower rank; equal ranks and unknown roles never grant superiority.
+- `GraphRoleHierarchy`: a map from each superior role name to a list of directly inferior role names. Superiority is transitive, and every directed cycle, including self-loops, is rejected at construction. Independent branches and unknown roles are incomparable. Target-only vertices are included automatically. Duplicate edges are harmless.
+- `CallbackRoleHierarchy`: accepts a `Closure(RoleInterface, RoleInterface): bool`. Equal canonical names are denied without invoking the callback. Other comparisons use the original role objects and current callback state, without caching. The callback must implement a strict relation; the adapter cannot verify transitivity or consistency of arbitrary application code. Non-boolean results and foreign callback exceptions become `CallbackRoleHierarchyException`; existing policy exceptions propagate unchanged.
+
+```php
+use Componenta\Policy\Actor\GraphRoleHierarchy;
+use Componenta\Policy\Actor\RankRoleHierarchy;
+use Componenta\Policy\Policies\HierarchyPolicy;
+
+$ranked = new HierarchyPolicy(new RankRoleHierarchy([
+    'admin' => 100,
+    'editor' => 50,
+    'reader' => 10,
+]));
+
+$graph = new HierarchyPolicy(new GraphRoleHierarchy([
+    'admin' => ['editor', 'auditor'],
+    'editor' => ['reader'],
+    'auditor' => ['reader'],
+]));
+```
+
+Rank and graph constructors capture independent snapshots of their configuration. Role names identify roles within the hierarchy's authorization scope; use separate configurations or distinct canonical names for different scopes. Numeric-looking names follow PHP array-key normalization (for example `'1'` and `'01'` remain distinct); graph list values must be strings. Rank lookup is O(1) on average. Graph construction and worst-case comparison take O(V + E) time, with O(V + E) stored graph data and O(V) temporary comparison space. Neither strategy caches authorization decisions or allocates a quadratic transitive-closure matrix.
+
 ### Permission example
 
 ```php
