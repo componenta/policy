@@ -9,6 +9,7 @@ use Componenta\Policy\Actor\PermissionAwareInterface;
 use Componenta\Policy\Actor\RoleAwareInterface;
 use Componenta\Policy\Actor\RoleCollectionAwareInterface;
 use Componenta\Policy\Actor\RoleCollectionInterface;
+use Componenta\Policy\Actor\RoleInterface;
 use Componenta\Policy\ContainsMode;
 use Componenta\Policy\Context\ContextInterface;
 use Componenta\Policy\Exception\DenyReason;
@@ -28,7 +29,8 @@ use Componenta\Policy\Exception\InvalidPolicyConfigurationException;
  * through a single role ({@see RoleAwareInterface}), through a role collection
  * ({@see RoleCollectionAwareInterface}), or be a role collection directly.
  * Permissions are matched against the union of all discovered sources. Each
- * distinct permission collection is inspected once per evaluation.
+ * distinct role instance supplies permissions once, and each distinct permission
+ * collection is inspected once per evaluation.
  *
  * {@see Guest} is a valid anonymous actor and is denied normally. Other actor
  * objects that expose none of the supported permission/role capabilities are
@@ -107,26 +109,50 @@ final class PermissionPolicy extends AbstractPolicy
 
         $matches = array_fill_keys($this->permissions, false);
         $visited = [];
+        $visitedRoles = [];
 
         if ($actor instanceof PermissionAwareInterface) {
             self::matchCollection($matches, $visited, $actor->permissions);
+            if ($actor instanceof RoleInterface) {
+                $visitedRoles[spl_object_id($actor)] = $actor;
+            }
         }
 
         if ($sources !== null) {
             foreach ($sources['roles'] as $role) {
-                if ($role !== $actor) {
-                    self::matchCollection($matches, $visited, $role->permissions);
-                }
+                self::matchRole($matches, $visited, $visitedRoles, $role);
             }
 
             foreach ($sources['collections'] as $collection) {
                 foreach ($collection as $role) {
-                    self::matchCollection($matches, $visited, CollectionElement::role($role)->permissions);
+                    self::matchRole($matches, $visited, $visitedRoles, CollectionElement::role($role));
                 }
             }
         }
 
         return $matches;
+    }
+
+    /**
+     * @param array<array-key, bool> $matches
+     * @param array<int, PermissionCollectionInterface> $visited
+     * @param array<int, RoleInterface> $visitedRoles
+     */
+    private static function matchRole(
+        array &$matches,
+        array &$visited,
+        array &$visitedRoles,
+        RoleInterface $role,
+    ): void {
+        $id = spl_object_id($role);
+        if (isset($visitedRoles[$id])) {
+            return;
+        }
+
+        // Retain the role itself: the same instance may occur in multiple sources,
+        // and a lazy collection may otherwise release a role and reuse its ID.
+        $visitedRoles[$id] = $role;
+        self::matchCollection($matches, $visited, $role->permissions);
     }
 
     /**

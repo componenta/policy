@@ -364,3 +364,63 @@ it('matches a large required set across sparse collections without losing any ro
     expect($policy->enforce(new RoleCollection(), $this->context))
         ->toBeInstanceOf(DenyReason::class);
 })->with([ContainsMode::ALL, ContainsMode::ANY]);
+
+
+it('never merges different permission snapshots of the same role exposed through both capabilities', function (): void {
+    $role = new class implements RoleInterface {
+        public string $name = 'editor';
+        public int $reads = 0;
+        public PermissionCollectionInterface $permissions {
+            get => new PermissionCollection([new FakePermission(++$this->reads === 1 ? 'read' : 'write')]);
+        }
+    };
+    $actor = new readonly class($role) implements RoleAwareInterface, RoleCollectionAwareInterface {
+        public RoleCollectionInterface $roles;
+        public function __construct(public RoleInterface $role)
+        {
+            $this->roles = new RoleCollection([$role]);
+        }
+    };
+    $policy = new PermissionPolicy([new FakePermission('read'), new FakePermission('write')]);
+
+    expect($policy->enforce($actor, $this->context))->toBeInstanceOf(DenyReason::class)
+        ->and($role->reads)->toBe(1);
+
+    // Every new evaluation reads the role again and observes the current grants.
+    expect((new PermissionPolicy(new FakePermission('write')))->enforce($actor, $this->context))->toBeTrue()
+        ->and($role->reads)->toBe(2)
+        ->and((new PermissionPolicy(new FakePermission('read')))->enforce($actor, $this->context))->toBeInstanceOf(DenyReason::class)
+        ->and($role->reads)->toBe(3);
+});
+
+it('reads a direct role only once even when that role occurs in its own role collection', function (): void {
+    $role = new class implements RoleInterface, RoleCollectionAwareInterface {
+        public string $name = 'editor';
+        public int $reads = 0;
+        public PermissionCollectionInterface $permissions {
+            get => new PermissionCollection([new FakePermission(++$this->reads === 1 ? 'read' : 'write')]);
+        }
+        public RoleCollectionInterface $roles {
+            get => new RoleCollection([$this]);
+        }
+    };
+    $policy = new PermissionPolicy([new FakePermission('read'), new FakePermission('write')]);
+
+    expect($policy->enforce($role, $this->context))->toBeInstanceOf(DenyReason::class)
+        ->and($role->reads)->toBe(1);
+});
+
+it('combines permissions from distinct role instances with equal names without deduplicating by name', function (): void {
+    $direct = new FakeRole('editor', ['read']);
+    $collectionRole = new FakeRole('editor', ['write']);
+    $actor = new readonly class($direct, $collectionRole) implements RoleAwareInterface, RoleCollectionAwareInterface {
+        public RoleCollectionInterface $roles;
+        public function __construct(public RoleInterface $role, RoleInterface $collectionRole)
+        {
+            $this->roles = new RoleCollection([$collectionRole]);
+        }
+    };
+
+    expect((new PermissionPolicy([new FakePermission('read'), new FakePermission('write')]))->enforce($actor, $this->context))
+        ->toBeTrue();
+});
