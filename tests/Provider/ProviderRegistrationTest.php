@@ -3,6 +3,9 @@
 declare(strict_types=1);
 
 use Componenta\Policy\PolicyInterface;
+use Componenta\Policy\PolicyProviderInterface;
+use Componenta\Policy\Exception\InvalidPolicyConfigurationException;
+use Componenta\Policy\Exception\PolicyProviderCapacityException;
 use Componenta\Policy\Provider\AllOfPolicyProvider;
 use Componenta\Policy\Provider\CompositePolicyProvider;
 use Componenta\Policy\Provider\OneOfPolicyProvider;
@@ -160,4 +163,140 @@ it('keeps short-circuit behavior for large registrations when the first provider
 
     expect($chain->provideFor('action'))->toBe($allowed)
         ->and($leaf->calls)->toBe([]);
+});
+
+
+final class ReentrantPolicyProvider implements PolicyProviderInterface
+{
+    /** @var Closure(string): (?PolicyInterface)|null */
+    public ?Closure $delegate = null;
+    public int $calls = 0;
+
+    public function provideFor(string $actionId): ?PolicyInterface
+    {
+        ++$this->calls;
+
+        return $this->delegate === null ? null : ($this->delegate)($actionId);
+    }
+}
+
+it('rejects a repeated public chain and action during custom provider delegation', function (string $class): void {
+    $delegate = new ReentrantPolicyProvider();
+    $chain = new $class([$delegate]);
+    // Bound the old behavior so a regression fails the test instead of overflowing the stack.
+    $delegate->delegate = static fn (string $actionId): ?PolicyInterface =>
+        $delegate->calls < 8 ? $chain->provideFor($actionId) : null;
+
+    expect(fn () => $chain->provideFor('read'))
+        ->toThrow(InvalidPolicyConfigurationException::class, 'Recursive policy provider resolution')
+        ->and($delegate->calls)->toBe(1);
+
+    $delegate->delegate = null;
+    expect($chain->provideFor('read'))->toBeNull();
+})->with([
+    CompositePolicyProvider::class,
+    AllOfPolicyProvider::class,
+    OneOfPolicyProvider::class,
+]);
+
+it('rejects indirect recursive delegation but permits the same action on different chains', function (): void {
+    $left = new ReentrantPolicyProvider();
+    $right = new ReentrantPolicyProvider();
+    $first = new CompositePolicyProvider([$left]);
+    $second = new OneOfPolicyProvider([$right]);
+    $left->delegate = static fn (string $actionId): ?PolicyInterface =>
+        $left->calls < 8 ? $second->provideFor($actionId) : null;
+    $right->delegate = static fn (string $actionId): ?PolicyInterface => $first->provideFor($actionId);
+
+    expect(fn () => $first->provideFor('read'))->toThrow(InvalidPolicyConfigurationException::class)
+        ->and($left->calls)->toBe(1)
+        ->and($right->calls)->toBe(1);
+
+    $policy = RecordingPolicy::allow();
+    $right->delegate = static fn (): PolicyInterface => $policy;
+    expect($first->provideFor('read'))->toBe($policy);
+});
+
+it('bounds nested public resolutions with distinct actions while preserving valid nested lookups', function (): void {
+    $delegate = new ReentrantPolicyProvider();
+    $chain = new AllOfPolicyProvider([$delegate]);
+    $policy = RecordingPolicy::allow();
+    $delegate->delegate = static fn (string $actionId): ?PolicyInterface =>
+        $actionId === 'outer' ? $chain->provideFor('inner') : $policy;
+
+    expect($chain->provideFor('outer'))->toBe($policy);
+
+    $delegate->delegate = static function (string $actionId) use ($chain, $policy): ?PolicyInterface {
+        $depth = (int) substr($actionId, 7);
+
+        return $depth < 128 ? $chain->provideFor('nested.' . ($depth + 1)) : $policy;
+    };
+    expect($chain->provideFor('nested.1'))->toBe($policy);
+
+    $delegate->delegate = static function (string $actionId) use ($chain): ?PolicyInterface {
+        $depth = (int) substr($actionId, 7);
+
+        return $depth < 129 ? $chain->provideFor('nested.' . ($depth + 1)) : null;
+    };
+    expect(fn () => $chain->provideFor('nested.1'))
+        ->toThrow(PolicyProviderCapacityException::class, 'public re-entry nesting');
+
+    $delegate->delegate = null;
+    expect($chain->provideFor('nested.1'))->toBeNull();
+});
+
+it('isolates active resolution state across fibers and the main execution', function (): void {
+    $delegate = new ReentrantPolicyProvider();
+    $chain = new CompositePolicyProvider([$delegate]);
+    $policy = RecordingPolicy::allow();
+    $delegate->delegate = static function (string $actionId) use ($policy): PolicyInterface {
+        if (Fiber::getCurrent() !== null) {
+            Fiber::suspend($actionId);
+        }
+
+        return $policy;
+    };
+
+    $first = new Fiber(static fn () => $chain->provideFor('read'));
+    $second = new Fiber(static fn () => $chain->provideFor('read'));
+    expect($first->start())->toBe('read')
+        ->and($second->start())->toBe('read')
+        ->and($chain->provideFor('read'))->toBe($policy);
+    $second->resume();
+    $first->resume();
+    expect($first->getReturn())->toBe($policy)
+        ->and($second->getReturn())->toBe($policy);
+});
+
+it('does not retain an abandoned suspended fiber or poison subsequent resolutions', function (): void {
+    $delegate = new ReentrantPolicyProvider();
+    $chain = new CompositePolicyProvider([$delegate]);
+    $policy = RecordingPolicy::allow();
+    $delegate->delegate = static function () use ($policy): PolicyInterface {
+        if (Fiber::getCurrent() !== null) {
+            Fiber::suspend();
+        }
+
+        return $policy;
+    };
+
+    $fiber = new Fiber(static fn () => $chain->provideFor('read'));
+    $fiber->start();
+    $weak = WeakReference::create($fiber);
+    unset($fiber);
+    gc_collect_cycles();
+
+    expect($weak->get())->toBeNull()
+        ->and($chain->provideFor('read'))->toBe($policy);
+
+    $failure = new LogicException('Provider failure');
+    $delegate->delegate = static fn () => throw $failure;
+    try {
+        $chain->provideFor('read');
+        test()->fail('Expected provider failure.');
+    } catch (LogicException $exception) {
+        expect($exception)->toBe($failure);
+    }
+    $delegate->delegate = null;
+    expect($chain->provideFor('read'))->toBeNull();
 });

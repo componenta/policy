@@ -41,9 +41,50 @@ abstract class ProviderChain implements PolicyProviderInterface
     final public function provideFor(string $actionId): ?PolicyInterface
     {
         ActionId::validate($actionId);
-        $remaining = self::MAX_PROVIDER_VISITS;
 
-        return $this->resolve($actionId, $remaining, 1);
+        // Custom providers can delegate back to a public chain entry point.
+        // Keep the active invocations separate for the main execution and each Fiber.
+        /** @var \WeakMap<object, array{depth: int, chains: array<int, array<string, true>>}> $active */
+        static $active = new \WeakMap();
+        static $main = new \stdClass();
+        $execution = \Fiber::getCurrent() ?? $main;
+        $chain = spl_object_id($this);
+        $state = $active[$execution] ?? ['depth' => 0, 'chains' => []];
+
+        if (isset($state['chains'][$chain][$actionId])) {
+            throw new InvalidPolicyConfigurationException(sprintf(
+                'Recursive policy provider resolution for action "%s".',
+                $actionId,
+            ));
+        }
+        if ($state['depth'] >= self::MAX_CHAIN_DEPTH) {
+            throw new PolicyProviderCapacityException(sprintf(
+                'Policy provider public re-entry nesting exceeds %d levels.',
+                self::MAX_CHAIN_DEPTH,
+            ));
+        }
+
+        ++$state['depth'];
+        $state['chains'][$chain][$actionId] = true;
+        $active[$execution] = $state;
+        unset($state);
+
+        try {
+            $remaining = self::MAX_PROVIDER_VISITS;
+
+            return $this->resolve($actionId, $remaining, 1);
+        } finally {
+            $state = $active[$execution];
+            unset($state['chains'][$chain][$actionId]);
+            if ($state['chains'][$chain] === []) {
+                unset($state['chains'][$chain]);
+            }
+            if (--$state['depth'] === 0) {
+                unset($active[$execution]);
+            } else {
+                $active[$execution] = $state;
+            }
+        }
     }
 
     /** Resolves this chain using the budget of the current root invocation. */
