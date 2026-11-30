@@ -239,7 +239,7 @@ it('bounds nested public resolutions with distinct actions while preserving vali
         return $depth < 129 ? $chain->provideFor('nested.' . ($depth + 1)) : null;
     };
     expect(fn () => $chain->provideFor('nested.1'))
-        ->toThrow(PolicyProviderCapacityException::class, 'public re-entry nesting');
+        ->toThrow(PolicyProviderCapacityException::class, 'nesting');
 
     $delegate->delegate = null;
     expect($chain->provideFor('nested.1'))->toBeNull();
@@ -299,4 +299,107 @@ it('does not retain an abandoned suspended fiber or poison subsequent resolution
     }
     $delegate->delegate = null;
     expect($chain->provideFor('read'))->toBeNull();
+});
+
+
+it('marks directly traversed chains active before custom providers can re-enter them', function (string $outerClass, string $innerClass): void {
+    $delegate = new ReentrantPolicyProvider();
+    $inner = new $innerClass([$delegate]);
+    $outer = new $outerClass([$inner]);
+    $delegate->delegate = static fn (string $actionId): ?PolicyInterface =>
+        $delegate->calls < 4 ? $inner->provideFor($actionId) : null;
+
+    expect(fn () => $outer->provideFor('read'))
+        ->toThrow(InvalidPolicyConfigurationException::class, 'Recursive policy provider resolution')
+        ->and($delegate->calls)->toBe(1);
+
+    $delegate->delegate = null;
+    expect($outer->provideFor('read'))->toBeNull();
+})->with([
+    CompositePolicyProvider::class,
+    AllOfPolicyProvider::class,
+    OneOfPolicyProvider::class,
+])->with([
+    CompositePolicyProvider::class,
+    AllOfPolicyProvider::class,
+    OneOfPolicyProvider::class,
+]);
+
+it('counts direct traversal and public re-entry in the same nesting limit', function (int $innerDepth): void {
+    $leaf = new FakeProvider();
+    $inner = new AllOfPolicyProvider([$leaf]);
+    for ($i = 1; $i < $innerDepth; ++$i) {
+        $inner = new AllOfPolicyProvider([$inner]);
+    }
+
+    $delegate = new ReentrantPolicyProvider();
+    $delegate->delegate = static fn (string $actionId): ?PolicyInterface => $inner->provideFor($actionId);
+    $outer = new OneOfPolicyProvider([$delegate]);
+    for ($i = 1; $i < 64; ++$i) {
+        $outer = new CompositePolicyProvider([$outer]);
+    }
+
+    if ($innerDepth === 64) {
+        expect($outer->provideFor('read'))->toBeNull()
+            ->and($leaf->calls)->toBe(['read' => 1]);
+    } else {
+        expect(fn () => $outer->provideFor('read'))
+            ->toThrow(PolicyProviderCapacityException::class, 'nesting')
+            ->and($leaf->calls)->toBe([]);
+    }
+})->with([64, 65]);
+
+it('shares the visit budget across sequential public delegation and resets it at the next root', function (): void {
+    $leaf = new FakeProvider();
+    $inner = new AllOfPolicyProvider(array_fill(0, 1000, $leaf));
+    $delegate = new ReentrantPolicyProvider();
+    $delegate->delegate = static function () use ($inner): ?PolicyInterface {
+        for ($i = 0; $i < 11; ++$i) {
+            $inner->provideFor('nested');
+        }
+
+        return null;
+    };
+
+    $outer = new CompositePolicyProvider([$delegate]);
+    expect(fn () => $outer->provideFor('read'))
+        ->toThrow(PolicyProviderCapacityException::class, 'visits')
+        ->and($leaf->calls)->toBe(['nested' => 9989])
+        ->and($inner->provideFor('next'))->toBeNull()
+        ->and($leaf->calls)->toBe(['nested' => 9989, 'next' => 1000]);
+});
+
+it('charges even empty public sub-resolutions to the shared budget', function (): void {
+    $inner = new OneOfPolicyProvider();
+    $delegate = new ReentrantPolicyProvider();
+    $completed = 0;
+    $delegate->delegate = static function () use ($inner, &$completed): ?PolicyInterface {
+        for ($i = 0; $i < 10_000; ++$i) {
+            $inner->provideFor('nested');
+            ++$completed;
+        }
+
+        return null;
+    };
+
+    expect(fn () => (new CompositePolicyProvider([$delegate]))->provideFor('read'))
+        ->toThrow(PolicyProviderCapacityException::class, 'visits')
+        ->and($completed)->toBe(9999);
+});
+
+it('allows a decisive nested match on the exact shared visit limit', function (): void {
+    $leaf = new FakeProvider();
+    $policy = RecordingPolicy::allow();
+    $unvisited = new FakeProvider();
+    $inner = new CompositePolicyProvider([
+        ...array_fill(0, 9997, $leaf),
+        new FakeProvider(['read' => $policy]),
+        $unvisited,
+    ]);
+    $delegate = new ReentrantPolicyProvider();
+    $delegate->delegate = static fn (string $actionId): ?PolicyInterface => $inner->provideFor($actionId);
+
+    expect((new CompositePolicyProvider([$delegate]))->provideFor('read'))->toBe($policy)
+        ->and($leaf->calls)->toBe(['read' => 9997])
+        ->and($unvisited->calls)->toBe([]);
 });

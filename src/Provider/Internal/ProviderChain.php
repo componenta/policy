@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Componenta\Policy\Provider\Internal;
 
-use Componenta\Policy\Exception\PolicyProviderCapacityException;
 use Componenta\Policy\Internal\ActionId;
 use Componenta\Policy\PolicyInterface;
 use Componenta\Policy\PolicyProviderInterface;
@@ -13,8 +12,6 @@ use Componenta\Policy\Exception\InvalidPolicyConfigurationException;
 /** @internal Shared registration and cycle validation for built-in provider chains. */
 abstract class ProviderChain implements PolicyProviderInterface
 {
-    private const int MAX_PROVIDER_VISITS = 10_000;
-    private const int MAX_CHAIN_DEPTH = 128;
     /** @var list<PolicyProviderInterface> */
     protected array $providers = [];
 
@@ -42,80 +39,53 @@ abstract class ProviderChain implements PolicyProviderInterface
     {
         ActionId::validate($actionId);
 
-        // Custom providers can delegate back to a public chain entry point.
-        // Keep the active invocations separate for the main execution and each Fiber.
-        /** @var \WeakMap<object, array{depth: int, chains: array<int, array<string, true>>}> $active */
-        static $active = new \WeakMap();
+        // A custom provider may call a public chain entry point while resolving.
+        // Share the scope in that execution, not across unrelated Fibers or calls.
+        /** @var \WeakMap<object, ResolutionScope> $scopes */
+        static $scopes = new \WeakMap();
         static $main = new \stdClass();
         $execution = \Fiber::getCurrent() ?? $main;
-        $chain = spl_object_id($this);
-        $state = $active[$execution] ?? ['depth' => 0, 'chains' => []];
+        $scope = $scopes[$execution] ?? null;
 
-        if (isset($state['chains'][$chain][$actionId])) {
-            throw new InvalidPolicyConfigurationException(sprintf(
-                'Recursive policy provider resolution for action "%s".',
-                $actionId,
-            ));
-        }
-        if ($state['depth'] >= self::MAX_CHAIN_DEPTH) {
-            throw new PolicyProviderCapacityException(sprintf(
-                'Policy provider public re-entry nesting exceeds %d levels.',
-                self::MAX_CHAIN_DEPTH,
-            ));
+        if ($scope !== null) {
+            // Count delegation back into a chain even if the chain is empty.
+            $scope->visit();
+
+            return $this->resolveInScope($actionId, $scope);
         }
 
-        ++$state['depth'];
-        $state['chains'][$chain][$actionId] = true;
-        $active[$execution] = $state;
-        unset($state);
-
+        $scope = new ResolutionScope();
+        $scopes[$execution] = $scope;
         try {
-            $remaining = self::MAX_PROVIDER_VISITS;
-
-            return $this->resolve($actionId, $remaining, 1);
+            return $this->resolveInScope($actionId, $scope);
         } finally {
-            $state = $active[$execution];
-            unset($state['chains'][$chain][$actionId]);
-            if ($state['chains'][$chain] === []) {
-                unset($state['chains'][$chain]);
-            }
-            if (--$state['depth'] === 0) {
-                unset($active[$execution]);
-            } else {
-                $active[$execution] = $state;
-            }
+            unset($scopes[$execution]);
         }
     }
 
-    /** Resolves this chain using the budget of the current root invocation. */
-    abstract protected function resolve(string $actionId, int &$remaining, int $depth): ?PolicyInterface;
+    private function resolveInScope(string $actionId, ResolutionScope $scope): ?PolicyInterface
+    {
+        $scope->enter($this, $actionId);
+        try {
+            return $this->resolve($actionId, $scope);
+        } finally {
+            $scope->leave($this, $actionId);
+        }
+    }
+
+    /** Resolves this chain using the scope of the current root invocation. */
+    abstract protected function resolve(string $actionId, ResolutionScope $scope): ?PolicyInterface;
 
     final protected function resolveProvider(
         PolicyProviderInterface $provider,
         string $actionId,
-        int &$remaining,
-        int $depth,
+        ResolutionScope $scope,
     ): ?PolicyInterface {
-        if ($remaining === 0) {
-            throw new PolicyProviderCapacityException(sprintf(
-                'Policy provider resolution exceeds %d visits.',
-                self::MAX_PROVIDER_VISITS,
-            ));
-        }
-        --$remaining;
+        $scope->visit();
 
-        if ($provider instanceof self) {
-            if ($depth >= self::MAX_CHAIN_DEPTH) {
-                throw new PolicyProviderCapacityException(sprintf(
-                    'Policy provider chain nesting exceeds %d levels.',
-                    self::MAX_CHAIN_DEPTH,
-                ));
-            }
-
-            return $provider->resolve($actionId, $remaining, $depth + 1);
-        }
-
-        return $provider->provideFor($actionId);
+        return $provider instanceof self
+            ? $provider->resolveInScope($actionId, $scope)
+            : $provider->provideFor($actionId);
     }
 
     private function assertAcyclic(PolicyProviderInterface $provider): void

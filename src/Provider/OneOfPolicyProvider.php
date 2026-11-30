@@ -7,6 +7,7 @@ namespace Componenta\Policy\Provider;
 use Componenta\Policy\Policies\OneOf;
 use Componenta\Policy\PolicyInterface;
 use Componenta\Policy\Provider\Internal\ProviderChain;
+use Componenta\Policy\Provider\Internal\ResolutionScope;
 
 /**
  * Chains providers and combines every matching policy with OR semantics.
@@ -22,12 +23,12 @@ use Componenta\Policy\Provider\Internal\ProviderChain;
  */
 final class OneOfPolicyProvider extends ProviderChain
 {
-    protected function resolve(string $actionId, int &$remaining, int $depth): ?PolicyInterface
+    protected function resolve(string $actionId, ResolutionScope $scope): ?PolicyInterface
     {
         $policies = [];
 
         foreach ($this->providers as $provider) {
-            $policy = $this->resolveProvider($provider, $actionId, $remaining, $depth);
+            $policy = $this->resolveProvider($provider, $actionId, $scope);
 
             if ($policy !== null) {
                 $policies[] = $policy;
