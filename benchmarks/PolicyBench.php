@@ -45,6 +45,7 @@ final class PolicyBench
     private PermissionPolicy $largeRequiredAll;
     private PermissionPolicy $largeRequiredAny;
     private FakeActor $oneGrantActor;
+    private FakeActor $lastGrantActor;
     private HierarchyPolicy $hierarchy;
     private OwnerPolicy $owner;
     private CallbackPolicy $callback;
@@ -81,6 +82,7 @@ final class PolicyBench
         $this->largeRequiredAll = new PermissionPolicy($required);
         $this->largeRequiredAny = new PermissionPolicy($required, ContainsMode::ANY);
         $this->oneGrantActor = new FakeActor(1, new FakeRole('reader', ['sparse.0']));
+        $this->lastGrantActor = new FakeActor(1, new FakeRole('reader', ['sparse.511']));
         $this->hierarchy = new HierarchyPolicy();
         $this->owner = new OwnerPolicy();
         $this->callback = new CallbackPolicy(static fn (object $actor, ContextInterface $context): true|DenyReason =>
@@ -142,6 +144,18 @@ final class PolicyBench
     public function benchLargeRequiredAnyAllowed(): void
     {
         $this->largeRequiredAny->enforce($this->oneGrantActor, $this->context);
+    }
+
+    #[Bench\Revs(100)]
+    public function benchLargeRequiredAnyLateMatch(): void
+    {
+        $this->largeRequiredAny->enforce($this->lastGrantActor, $this->context);
+    }
+
+    #[Bench\Revs(100)]
+    public function benchLargeRequiredAnyDenied(): void
+    {
+        $this->largeRequiredAny->enforce($this->actor, $this->context);
     }
 
     public function benchHierarchy(): void

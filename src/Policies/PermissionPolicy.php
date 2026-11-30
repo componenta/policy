@@ -75,28 +75,17 @@ final class PermissionPolicy extends AbstractPolicy
             );
         }
 
-        $missing = [];
-
-        foreach ($held as $name => $matched) {
-            if ($matched) {
-                if ($this->mode === ContainsMode::ANY) {
-                    return true;
-                }
-            } else {
-                $missing[] = $name;
-            }
+        if ($this->mode === ContainsMode::ANY) {
+            return in_array(true, $held, true)
+                ? true
+                : $this->deny('Requires at least one of permissions: ' . implode(', ', array_keys($held)));
         }
 
-        if ($this->mode === ContainsMode::ALL && $missing === []) {
-            return true;
-        }
+        $missing = array_keys($held, false, true);
 
-        return $this->deny(sprintf(
-            $this->mode === ContainsMode::ALL
-                ? 'Missing required permissions: %s'
-                : 'Requires at least one of permissions: %s',
-            implode(', ', $missing),
-        ));
+        return $missing === []
+            ? true
+            : $this->deny('Missing required permissions: ' . implode(', ', $missing));
     }
 
     /** @return array<array-key, bool>|null */

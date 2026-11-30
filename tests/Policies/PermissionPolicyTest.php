@@ -543,3 +543,16 @@ it('reuses the requirement index without retaining matches across checks', funct
     $held->remove('1');
     expect($policy->enforce($actor, $this->context))->toBeInstanceOf(DenyReason::class);
 })->with([ContainsMode::ANY, ContainsMode::ALL]);
+
+
+it('evaluates a late permission match and retains the complete requirement order on ANY denial', function (): void {
+    $names = array_map(static fn (int $i): string => 'p.' . $i, range(1, 128));
+    $required = array_map(static fn (string $name): FakePermission => new FakePermission($name), $names);
+    $policy = new PermissionPolicy($required, ContainsMode::ANY);
+
+    expect($policy->enforce(new FakeRole('reader', ['p.128']), $this->context))->toBeTrue();
+    $result = $policy->enforce(new FakeRole('reader', ['other']), $this->context);
+
+    expect($result)->toBeInstanceOf(DenyReason::class)
+        ->and($result->value)->toBe('Requires at least one of permissions: ' . implode(', ', $names));
+});
