@@ -10,7 +10,8 @@ interface RoleHierarchyInterface
     /**
      * Accepts any pair of RoleInterface implementations; neither needs native hierarchy.
      * Returns true only for strict superiority of the actor role over the target role.
-     * Equal or incomparable roles return false. Evaluation failures are exceptions.
+     * Comparing a role instance with itself always returns false. Equal or
+     * incomparable roles return false. Evaluation failures are exceptions.
      */
     public function outranks(RoleInterface $actor, RoleInterface $target): bool;
 }

@@ -39,6 +39,10 @@ final readonly class RankRoleHierarchy implements RoleHierarchyInterface
 
     public function outranks(RoleInterface $actor, RoleInterface $target): bool
     {
+        if ($actor === $target) {
+            return false;
+        }
+
         $actorRank = $this->ranks[$actor->name] ?? null;
         $targetRank = $this->ranks[$target->name] ?? null;
 

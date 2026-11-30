@@ -88,6 +88,10 @@ final readonly class GraphRoleHierarchy implements RoleHierarchyInterface
 
     public function outranks(RoleInterface $actor, RoleInterface $target): bool
     {
+        if ($actor === $target) {
+            return false;
+        }
+
         $from = $actor->name;
         $to = $target->name;
         $targetOrder = $this->order[$to] ?? null;

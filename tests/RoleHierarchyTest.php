@@ -192,3 +192,93 @@ it('exposes substitutable strategies for arbitrary ordinary role implementations
             ->and($hierarchy->outranks(new StrategyTestRole('admin'), new StrategyTestRole('admin')))->toBeFalse();
     }
 });
+
+
+it('never grants superiority over the same role instance even if its computed name changes between reads', function (): void {
+    $strategies = [
+        new RankRoleHierarchy(['admin' => 2, 'reader' => 1]),
+        new GraphRoleHierarchy(['admin' => ['reader']]),
+        new CallbackRoleHierarchy(static fn () => true),
+    ];
+
+    foreach ($strategies as $hierarchy) {
+        $role = new class implements RoleInterface {
+            public int $reads = 0;
+            public string $name {
+                get => ++$this->reads === 1 ? 'admin' : 'reader';
+            }
+            public PermissionCollectionInterface $permissions;
+
+            public function __construct()
+            {
+                $this->permissions = new PermissionCollection();
+            }
+        };
+
+        expect($hierarchy->outranks($role, $role))->toBeFalse()
+            ->and($role->reads)->toBe(0);
+        // Direct roles are valid inputs to HierarchyPolicy as well.
+        expect((new \Componenta\Policy\Policies\HierarchyPolicy($hierarchy))->enforce(
+            $role,
+            new \Componenta\Policy\Context\Context(['target' => $role]),
+        ))->toBeInstanceOf(\Componenta\Policy\Exception\DenyReason::class);
+    }
+});
+
+it('rejects every cyclic graph on three vertices and matches independent reachability for every acyclic graph', function (): void {
+    $names = ['1', '01', '-1'];
+    $roles = array_map(static fn (string $name): StrategyTestRole => new StrategyTestRole($name), $names);
+
+    // All 2^9 directed graphs, including self-loops.
+    for ($mask = 0; $mask < 512; ++$mask) {
+        $edges = array_fill_keys($names, []);
+        $reachable = array_fill(0, 3, array_fill(0, 3, false));
+
+        for ($i = 0; $i < 3; ++$i) {
+            for ($j = 0; $j < 3; ++$j) {
+                if (($mask & (1 << ($i * 3 + $j))) !== 0) {
+                    $edges[$names[$i]][] = $names[$j];
+                    $reachable[$i][$j] = true;
+                }
+            }
+        }
+
+        for ($k = 0; $k < 3; ++$k) {
+            for ($i = 0; $i < 3; ++$i) {
+                for ($j = 0; $j < 3; ++$j) {
+                    $reachable[$i][$j] = $reachable[$i][$j] || ($reachable[$i][$k] && $reachable[$k][$j]);
+                }
+            }
+        }
+
+        if ($reachable[0][0] || $reachable[1][1] || $reachable[2][2]) {
+            expect(fn () => new GraphRoleHierarchy($edges))->toThrow(InvalidPolicyConfigurationException::class);
+            continue;
+        }
+
+        $hierarchy = new GraphRoleHierarchy($edges);
+        foreach ($roles as $i => $actor) {
+            foreach ($roles as $j => $target) {
+                expect($hierarchy->outranks($actor, $target))->toBe($reachable[$i][$j]);
+            }
+        }
+    }
+});
+
+it('reports a narrowed callback parameter as an evaluation error with its native cause', function (): void {
+    $hierarchy = new CallbackRoleHierarchy(
+        static fn (StrategyTestRole $actor, StrategyTestRole $target): bool => true,
+    );
+    $other = new class implements RoleInterface {
+        public string $name = 'other';
+        public PermissionCollectionInterface $permissions;
+        public function __construct() { $this->permissions = new PermissionCollection(); }
+    };
+
+    try {
+        $hierarchy->outranks($other, new StrategyTestRole('reader'));
+        test()->fail('The incompatible callback signature must not authorize.');
+    } catch (CallbackRoleHierarchyException $exception) {
+        expect($exception->getPrevious())->toBeInstanceOf(TypeError::class);
+    }
+});

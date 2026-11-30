@@ -124,7 +124,7 @@ $policy = new HierarchyPolicy($hierarchy);
 
 The strategy receives two arbitrary `RoleInterface` instances and is solely
 responsible for comparing them. It is not a fallback or an additional check
-on top of native role comparisons. Equal or incomparable roles return false.
+on top of native role comparisons. A role instance never outranks itself. Equal or incomparable roles return false.
 Without a strategy, all actor roles must implement `HierarchicalRoleInterface`
 when both role sets are nonempty; an unsupported actor role causes
 `UnsupportedRoleHierarchyException` before any comparison, even if another
