@@ -35,7 +35,7 @@ There is no universal actor composite interface. `PolicyEnforcer` accepts `objec
 - `RoleInterface` or `RoleCollectionInterface` directly where role policies accept role objects themselves;
 - application-specific capability interfaces for custom policies.
 
-`RoleInterface` exposes its stable name through the read-only `public string $name` property. `RoleCollection` and the built-in role policies use that property directly.
+`RoleInterface` exposes its stable name through the read-only `public string $name` property. `RoleCollection` and the built-in role policies use that property directly. Role and permission names must remain stable while registered in a collection. Remove the original registration before changing and re-adding a name. Built-in collections reject inconsistent entries when encountered by indexed lookup or enumeration; `contains()` on a missing index does not scan unrelated entries.
 
 ## Actor semantics
 

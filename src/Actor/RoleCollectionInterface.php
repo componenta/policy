@@ -13,7 +13,8 @@ use IteratorAggregate;
  * Read-only collection of roles exposed by a
  * {@see RoleCollectionAwareInterface} actor.
  *
- * Uniqueness is expected to be enforced by role name. The interface is
+ * Uniqueness is expected to be enforced by stable role name. Names must not change
+ * while registered; remove the original name before changing/re-registering it. The interface is
  * intentionally read-only: implementations may mutate internally, for example
  * during ORM hydration, but consumers of this contract observe a stable set.
  *

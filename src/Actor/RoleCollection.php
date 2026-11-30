@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Componenta\Policy\Actor;
 
 use Componenta\Policy\ContainsMode;
+use Componenta\Policy\Exception\InvalidRoleCollectionException;
 use Componenta\Policy\Internal\CollectionElement;
 
 /**
@@ -47,7 +48,7 @@ final class RoleCollection implements RoleCollectionInterface
         if ($role instanceof RoleCollectionInterface) {
             if ($mode === ContainsMode::ANY) {
                 foreach ($role as $item) {
-                    if (isset($this->roles[CollectionElement::role($item)->name])) {
+                    if ($this->containsName(CollectionElement::role($item)->name)) {
                         return true;
                     }
                 }
@@ -56,7 +57,7 @@ final class RoleCollection implements RoleCollectionInterface
             }
 
             foreach ($role as $item) {
-                if (!isset($this->roles[CollectionElement::role($item)->name])) {
+                if (!$this->containsName(CollectionElement::role($item)->name)) {
                     return false;
                 }
             }
@@ -64,24 +65,54 @@ final class RoleCollection implements RoleCollectionInterface
             return true;
         }
 
-        return isset($this->roles[self::roleName($role)]);
+        return $this->containsName(self::roleName($role));
     }
 
     /** @return array<string, RoleInterface> */
     public function toArray(): array
     {
+        $this->assertStableNames();
+
         return $this->roles;
     }
 
     /** @return \ArrayIterator<string, RoleInterface> */
     public function getIterator(): \ArrayIterator
     {
-        return new \ArrayIterator($this->roles);
+        return new \ArrayIterator($this->toArray());
     }
 
     public function count(): int
     {
         return count($this->roles);
+    }
+
+    private function containsName(string $name): bool
+    {
+        if (!isset($this->roles[$name])) {
+            return false;
+        }
+
+        $this->assertName($name, $this->roles[$name]);
+
+        return true;
+    }
+
+    private function assertStableNames(): void
+    {
+        foreach ($this->roles as $name => $role) {
+            $this->assertName((string) $name, $role);
+        }
+    }
+
+    private function assertName(string $registeredName, RoleInterface $role): void
+    {
+        if ($role->name !== $registeredName) {
+            throw new InvalidRoleCollectionException(sprintf(
+                'Role name changed while registered under "%s"; remove the original registration before adding the new name.',
+                $registeredName,
+            ));
+        }
     }
 
     private static function roleName(RoleInterface|string $role): string

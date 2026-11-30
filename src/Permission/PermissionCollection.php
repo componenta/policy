@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Componenta\Policy\Permission;
 
 use Componenta\Policy\ContainsMode;
+use Componenta\Policy\Exception\InvalidPermissionCollectionException;
 use Componenta\Policy\Internal\CollectionElement;
 
 /**
@@ -84,7 +85,7 @@ final class PermissionCollection implements PermissionCollectionInterface
         if ($permission instanceof PermissionCollectionInterface) {
             if ($mode === ContainsMode::ANY) {
                 foreach ($permission as $p) {
-                    if (isset($this->permissions[CollectionElement::permission($p)->getName()])) {
+                    if ($this->containsName(CollectionElement::permission($p)->getName())) {
                         return true;
                     }
                 }
@@ -93,7 +94,7 @@ final class PermissionCollection implements PermissionCollectionInterface
             }
 
             foreach ($permission as $p) {
-                if (!isset($this->permissions[CollectionElement::permission($p)->getName()])) {
+                if (!$this->containsName(CollectionElement::permission($p)->getName())) {
                     return false;
                 }
             }
@@ -101,7 +102,7 @@ final class PermissionCollection implements PermissionCollectionInterface
             return true;
         }
 
-        return isset($this->permissions[self::permissionName($permission)]);
+        return $this->containsName(self::permissionName($permission));
     }
 
     /**
@@ -111,6 +112,8 @@ final class PermissionCollection implements PermissionCollectionInterface
      */
     public function toArray(): array
     {
+        $this->assertStableNames();
+
         return $this->permissions;
     }
 
@@ -123,7 +126,7 @@ final class PermissionCollection implements PermissionCollectionInterface
      */
     public function getIterator(): \ArrayIterator
     {
-        return new \ArrayIterator($this->permissions);
+        return new \ArrayIterator($this->toArray());
     }
 
     /**
@@ -132,6 +135,34 @@ final class PermissionCollection implements PermissionCollectionInterface
     public function count(): int
     {
         return count($this->permissions);
+    }
+
+    private function containsName(string $name): bool
+    {
+        if (!isset($this->permissions[$name])) {
+            return false;
+        }
+
+        $this->assertName($name, $this->permissions[$name]);
+
+        return true;
+    }
+
+    private function assertStableNames(): void
+    {
+        foreach ($this->permissions as $name => $permission) {
+            $this->assertName((string) $name, $permission);
+        }
+    }
+
+    private function assertName(string $registeredName, PermissionInterface $permission): void
+    {
+        if ($permission->getName() !== $registeredName) {
+            throw new InvalidPermissionCollectionException(sprintf(
+                'Permission name changed while registered under "%s"; remove the original registration before adding the new name.',
+                $registeredName,
+            ));
+        }
     }
 
     /**

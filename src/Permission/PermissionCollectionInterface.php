@@ -14,7 +14,8 @@ use IteratorAggregate;
  * {@see \Componenta\Policy\Actor\PermissionAwareInterface} (typically a role or an
  * actor).
  *
- * Uniqueness is enforced by permission name. The interface is intentionally
+ * Uniqueness is enforced by stable permission name. Names must not change while
+ * registered; remove the original name before changing/re-registering it. The interface is intentionally
  * read-only - implementations are free to mutate internally (e.g. ORM
  * hydration), but consumers of this contract observe a stable set.
  *
