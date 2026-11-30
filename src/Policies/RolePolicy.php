@@ -71,10 +71,13 @@ final class RolePolicy extends AbstractPolicy
             );
         }
 
+        $names = [];
         foreach ($sources['roles'] as $role) {
-            if (in_array($role->name, $this->roles, true)) {
+            $name = $role->name;
+            if (in_array($name, $this->roles, true)) {
                 return true;
             }
+            $names[] = $name;
         }
 
         foreach ($sources['collections'] as $collection) {
@@ -88,15 +91,11 @@ final class RolePolicy extends AbstractPolicy
         if (count($sources['roles']) === 1 && $sources['collections'] === []) {
             return $this->deny(sprintf(
                 'Actor role "%s" is not in allowed roles: %s',
-                $sources['roles'][0]->name,
+                $names[0],
                 implode(', ', $this->roles),
             ));
         }
 
-        $names = [];
-        foreach ($sources['roles'] as $role) {
-            $names[] = $role->name;
-        }
         foreach ($sources['collections'] as $collection) {
             foreach ($collection as $role) {
                 $names[] = CollectionElement::role($role)->name;

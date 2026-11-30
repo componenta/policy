@@ -144,3 +144,26 @@ it('checks both role capabilities and uses their current values on every evaluat
     expect($policy->enforce($actor, $this->context))->toBeTrue()
         ->and((new RolePolicy([]))->enforce($actor, $this->context))->toBeInstanceOf(DenyReason::class);
 });
+
+
+it('reports the direct role name actually checked rather than rereading it on denial', function (): void {
+    $actor = new class implements RoleInterface {
+        public int $reads = 0;
+        public string $name {
+            get => ++$this->reads === 1 ? 'reader' : 'admin';
+        }
+        public \Componenta\Policy\Permission\PermissionCollectionInterface $permissions;
+
+        public function __construct()
+        {
+            $this->permissions = new \Componenta\Policy\Permission\PermissionCollection();
+        }
+    };
+    $policy = new RolePolicy('admin');
+    $result = $policy->enforce($actor, $this->context);
+
+    expect($result)->toBeInstanceOf(DenyReason::class)
+        ->and($result->value)->toBe('Actor role "reader" is not in allowed roles: admin')
+        ->and($actor->reads)->toBe(1)
+        ->and($policy->enforce($actor, $this->context))->toBeTrue();
+});
