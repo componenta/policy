@@ -267,3 +267,5 @@ return [
 - `componenta/identity` предоставляет UUID identity contracts.
 
 Анонимный доступ представлен `Guest`, а не `null`. `null` остаётся явным сигналом интеграции, что актор не был найден.
+
+Ошибки встроенных провайдеров и результаты фабрик представлены исключениями `InvalidPolicyConfigurationException` и `InvalidPolicyFactoryResultException`, реализующими `PolicyExceptionInterface`. Исключения внешних зависимостей могут распространяться без изменений.

@@ -7,7 +7,7 @@ namespace Componenta\Policy;
 use Componenta\Config\ContainerValue;
 use Componenta\Policy\Context\ContextFactoryInterface;
 use Componenta\Policy\Internal\PolicyConfiguration;
-use InvalidArgumentException;
+use Componenta\Policy\Exception\InvalidPolicyConfigurationException;
 
 /** DI factory for {@see PolicyEnforcer}. */
 final class PolicyEnforcerFactory
@@ -18,7 +18,7 @@ final class PolicyEnforcerFactory
         $behavior = PolicyConfiguration::value($config, ConfigKey::MISSING_POLICY_BEHAVIOR, MissingPolicyBehavior::DENY);
 
         if (!$behavior instanceof MissingPolicyBehavior) {
-            throw new InvalidArgumentException(sprintf(
+            throw new InvalidPolicyConfigurationException(sprintf(
                 'Policy configuration "%s" must be an instance of %s; %s given.',
                 ConfigKey::MISSING_POLICY_BEHAVIOR,
                 MissingPolicyBehavior::class,

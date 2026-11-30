@@ -19,6 +19,7 @@ use Componenta\Policy\Exception\PolicyExceptionInterface;
  *   because of invalid actor, invalid/missing context data, misconfiguration,
  *   or another policy-layer infrastructure error.
  *
+ * Errors originating in application-supplied collaborators may propagate unchanged.
  * A policy MUST NOT return {@see DenyReason} for invalid input/context errors.
  * Deny reasons are only for authorization decisions.
  */

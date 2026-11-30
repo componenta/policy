@@ -11,7 +11,7 @@ use Componenta\Policy\Provider\ArrayPolicyProvider;
 use Componenta\Policy\Provider\AttributePolicyProvider;
 use Componenta\Policy\Provider\CompositePolicyProvider;
 use Componenta\Policy\Internal\PolicyConfiguration;
-use InvalidArgumentException;
+use Componenta\Policy\Exception\InvalidPolicyConfigurationException;
 use Psr\Container\ContainerInterface;
 
 /** DI factory that assembles the application's policy providers. */
@@ -49,7 +49,7 @@ final class PolicyProviderFactory
     private function configuredPolicies(mixed $value): array
     {
         if (!is_array($value)) {
-            throw new InvalidArgumentException(sprintf(
+            throw new InvalidPolicyConfigurationException(sprintf(
                 'Policy configuration "%s" must be an array; %s given.',
                 ConfigKey::POLICIES,
                 get_debug_type($value),
@@ -69,7 +69,7 @@ final class PolicyProviderFactory
             }
 
             if (!is_callable($policy)) {
-                throw new InvalidArgumentException(sprintf(
+                throw new InvalidPolicyConfigurationException(sprintf(
                     'Configured policy "%s" must implement %s or be callable; %s given.',
                     $actionId,
                     PolicyInterface::class,
@@ -77,20 +77,8 @@ final class PolicyProviderFactory
                 ));
             }
 
-            $result[$actionId] = static function (ContainerInterface $container) use ($policy, $actionId): PolicyInterface {
-                $resolved = $policy($container);
-
-                if (!$resolved instanceof PolicyInterface) {
-                    throw new InvalidArgumentException(sprintf(
-                        'Configured policy factory "%s" must return %s; %s returned.',
-                        $actionId,
-                        PolicyInterface::class,
-                        get_debug_type($resolved),
-                    ));
-                }
-
-                return $resolved;
-            };
+            /** @var callable(ContainerInterface): PolicyInterface $policy */
+            $result[$actionId] = $policy;
         }
 
         return $result;
@@ -100,7 +88,7 @@ final class PolicyProviderFactory
     private function providerClasses(mixed $value): array
     {
         if (!is_array($value)) {
-            throw new InvalidArgumentException(sprintf(
+            throw new InvalidPolicyConfigurationException(sprintf(
                 'Policy configuration "%s" must be an array; %s given.',
                 ConfigKey::PROVIDERS,
                 get_debug_type($value),
@@ -111,7 +99,7 @@ final class PolicyProviderFactory
 
         foreach ($value as $providerClass) {
             if (!is_string($providerClass) || !is_a($providerClass, PolicyProviderInterface::class, true)) {
-                throw new InvalidArgumentException(sprintf(
+                throw new InvalidPolicyConfigurationException(sprintf(
                     'Configured policy provider must be a class implementing %s; %s given.',
                     PolicyProviderInterface::class,
                     is_string($providerClass) ? $providerClass : get_debug_type($providerClass),

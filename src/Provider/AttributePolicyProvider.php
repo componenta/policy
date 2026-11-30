@@ -13,8 +13,8 @@ use Componenta\Policy\Policies\AllOf as AllOfPolicy;
 use Componenta\Policy\Policies\OneOf as OneOfPolicy;
 use Componenta\Policy\PolicyInterface;
 use Componenta\Policy\PolicyProviderInterface;
-use InvalidArgumentException;
-use UnexpectedValueException;
+use Componenta\Policy\Exception\InvalidPolicyConfigurationException;
+use Componenta\Policy\Exception\InvalidPolicyFactoryResultException;
 
 /**
  * Discovers policies from PHP attributes.
@@ -111,13 +111,13 @@ final class AttributePolicyProvider implements PolicyProviderInterface
             if (is_a($name, PolicyInterface::class, true) || is_a($name, Policy::class, true)) {
                 $declaration = $attribute->newInstance();
                 if (!$declaration instanceof Policy && !$declaration instanceof PolicyInterface) {
-                    throw new UnexpectedValueException('Invalid reflected policy declaration.');
+                    throw new InvalidPolicyFactoryResultException('Invalid reflected policy declaration.');
                 }
                 $policies[] = $this->resolveDeclaration($declaration);
             } elseif (is_a($name, AllOf::class, true) || is_a($name, OneOf::class, true)) {
                 $declaration = $attribute->newInstance();
                 if (!$declaration instanceof AllOf && !$declaration instanceof OneOf) {
-                    throw new UnexpectedValueException('Invalid reflected policy composite.');
+                    throw new InvalidPolicyFactoryResultException('Invalid reflected policy composite.');
                 }
                 $policies[] = $this->resolveComposite($declaration);
             }
@@ -142,7 +142,7 @@ final class AttributePolicyProvider implements PolicyProviderInterface
     {
         if ($policy instanceof PolicyInterface) {
             if ($policy instanceof Policy) {
-                throw new InvalidArgumentException(sprintf(
+                throw new InvalidPolicyConfigurationException(sprintf(
                     'Ambiguous policy declaration "%s": use either a direct policy or a policy reference, not both.',
                     $policy::class,
                 ));
@@ -157,7 +157,7 @@ final class AttributePolicyProvider implements PolicyProviderInterface
     private function resolvePolicyReference(Policy $policy): PolicyInterface
     {
         if (!is_a($policy->policy, PolicyInterface::class, true)) {
-            throw new InvalidArgumentException(sprintf(
+            throw new InvalidPolicyConfigurationException(sprintf(
                 'Referenced policy "%s" must implement %s.',
                 $policy->policy,
                 PolicyInterface::class,
@@ -167,7 +167,7 @@ final class AttributePolicyProvider implements PolicyProviderInterface
         $resolved = $this->factory->make($policy->policy, $policy->arguments);
 
         if (!$resolved instanceof PolicyInterface) {
-            throw new UnexpectedValueException(sprintf(
+            throw new InvalidPolicyFactoryResultException(sprintf(
                 'Policy factory must return %s, got %s.',
                 PolicyInterface::class,
                 get_debug_type($resolved),

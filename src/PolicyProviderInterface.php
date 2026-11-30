@@ -8,7 +8,10 @@ namespace Componenta\Policy;
  * Resolves an action identifier to the policy that governs it.
  *
  * Returns `null` when no rule applies; the enforcer then falls back to
- * the configured {@see MissingPolicyBehavior}.
+ * the configured {@see MissingPolicyBehavior}. A provider must never turn a
+ * configuration or resolution failure into null. Library configuration and
+ * resolution errors implement PolicyExceptionInterface; exceptions from
+ * collaborators may propagate unchanged.
  */
 interface PolicyProviderInterface
 {

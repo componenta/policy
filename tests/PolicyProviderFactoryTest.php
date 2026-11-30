@@ -46,7 +46,7 @@ describe('PolicyProviderFactory', function () {
         ]));
 
         expect(fn () => $provider->provideFor('broken'))
-            ->toThrow(InvalidArgumentException::class, 'must return');
+            ->toThrow(\Componenta\Policy\Exception\InvalidPolicyFactoryResultException::class, 'must return');
     });
 });
 
@@ -92,4 +92,18 @@ it('preserves string identifiers that PHP does not convert to integer keys', fun
     ]));
     expect($provider->provideFor('042'))->toBe($policy)
         ->and($provider->provideFor('posts.read'))->toBe($policy);
+});
+
+
+it('reports identical lazy factory-result errors through configured and direct providers', function (): void {
+    $factory = static fn () => new stdClass();
+    $configured = (new PolicyProviderFactory())(policyProviderContainerValue([
+        ConfigKey::POLICIES => ['broken' => $factory],
+    ]));
+    $direct = new \Componenta\Policy\Provider\ArrayPolicyProvider(new FakeContainer(), ['broken' => $factory]);
+
+    foreach ([$configured, $direct] as $provider) {
+        expect(fn () => $provider->provideFor('broken'))
+            ->toThrow(\Componenta\Policy\Exception\InvalidPolicyFactoryResultException::class);
+    }
 });

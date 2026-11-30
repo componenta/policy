@@ -25,6 +25,10 @@ abstract class AbstractPolicy implements PolicyInterface
         return new DenyReason($value, static::class);
     }
 
+    /**
+     * @deprecated Select the capabilities needed by your policy explicitly.
+     * This legacy helper selects only one source and does not merge multiple role sources.
+     */
     protected function extractRole(object $actor): null|RoleInterface|RoleCollectionInterface
     {
         if ($actor instanceof RoleInterface || $actor instanceof RoleCollectionInterface) {

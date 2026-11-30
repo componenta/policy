@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Componenta\Policy\Provider;
 
 use Componenta\Policy\Internal\ActionId;
+use Componenta\Policy\Exception\InvalidPolicyConfigurationException;
+use Componenta\Policy\Exception\InvalidPolicyFactoryResultException;
 use Componenta\Policy\PolicyInterface;
 use Componenta\Policy\PolicyProviderInterface;
 use Psr\Container\ContainerInterface;
@@ -55,7 +57,7 @@ final class ArrayPolicyProvider implements PolicyProviderInterface
         }
 
         if (!is_callable($policy)) {
-            throw new \InvalidArgumentException(sprintf(
+            throw new InvalidPolicyConfigurationException(sprintf(
                 'Registered policy "%s" must implement %s or be callable; %s given.',
                 $actionId,
                 PolicyInterface::class,
@@ -66,7 +68,7 @@ final class ArrayPolicyProvider implements PolicyProviderInterface
         $resolved = $policy($this->container);
 
         if (!$resolved instanceof PolicyInterface) {
-            throw new \UnexpectedValueException(sprintf(
+            throw new InvalidPolicyFactoryResultException(sprintf(
                 'Policy factory "%s" must return %s; %s returned.',
                 $actionId,
                 PolicyInterface::class,

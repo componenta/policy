@@ -6,7 +6,7 @@ namespace Componenta\Policy\Internal;
 
 use Componenta\Config\Config;
 use Componenta\Policy\ConfigKey;
-use InvalidArgumentException;
+use Componenta\Policy\Exception\InvalidPolicyConfigurationException;
 
 /** @internal Reads the policy configuration without implicit type conversion. */
 final class PolicyConfiguration
@@ -17,7 +17,7 @@ final class PolicyConfiguration
         $section = $config->get(ConfigKey::POLICY, []);
 
         if (!is_array($section)) {
-            throw new InvalidArgumentException(sprintf(
+            throw new InvalidPolicyConfigurationException(sprintf(
                 'Policy configuration "%s" must be an array; %s given.',
                 ConfigKey::POLICY,
                 get_debug_type($section),
