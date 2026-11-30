@@ -9,6 +9,7 @@ use Componenta\Arrayable\Arrayable;
 /**
  * Immutable key-value store passed to policies alongside the actor.
  *
+ * Numeric string names follow PHP array key normalization; exported keys may be integers.
  * Carries runtime data (resource, target user, request metadata) that the
  * actor alone does not describe. All mutation-like methods return a new instance.
  */
@@ -18,7 +19,7 @@ interface ContextInterface extends Arrayable
     public function getAttribute(string $name, mixed $default = null): mixed;
 
     /**
-     * @return array<string, mixed>
+     * @return array<array-key, mixed>
      */
     public function toArray(): array;
 
@@ -27,7 +28,7 @@ interface ContextInterface extends Arrayable
     public function withAttribute(string $name, mixed $value): static;
 
     /**
-     * @param array<string, mixed> $attributes Merged on top of the existing attributes.
+     * @param array<array-key, mixed> $attributes Merged on top of the existing attributes.
      */
     public function withAttributes(array $attributes): static;
 

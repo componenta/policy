@@ -26,7 +26,7 @@ final class PermissionCollection implements PermissionCollectionInterface
     /**
      * Permissions indexed by their unique names.
      *
-     * @var array<string, PermissionInterface>
+     * @var array<array-key, PermissionInterface>
      */
     private array $permissions = [];
 
@@ -108,7 +108,7 @@ final class PermissionCollection implements PermissionCollectionInterface
     /**
      * Returns all permissions as an associative array keyed by permission name.
      *
-     * @return array<string, PermissionInterface>
+     * @return array<array-key, PermissionInterface>
      */
     public function toArray(): array
     {
@@ -122,7 +122,7 @@ final class PermissionCollection implements PermissionCollectionInterface
      *
      * Iteration preserves the insertion order of permission names.
      *
-     * @return \ArrayIterator<string, PermissionInterface>
+     * @return \ArrayIterator<array-key, PermissionInterface>
      */
     public function getIterator(): \ArrayIterator
     {

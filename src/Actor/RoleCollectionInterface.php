@@ -18,7 +18,7 @@ use IteratorAggregate;
  * intentionally read-only: implementations may mutate internally, for example
  * during ORM hydration, but consumers of this contract observe a stable set.
  *
- * @extends IteratorAggregate<string, RoleInterface>
+ * @extends IteratorAggregate<array-key, RoleInterface>
  */
 interface RoleCollectionInterface extends IteratorAggregate, Countable, Arrayable
 {
@@ -51,9 +51,9 @@ interface RoleCollectionInterface extends IteratorAggregate, Countable, Arrayabl
     ): bool;
 
     /**
-     * Returns all roles as an associative array keyed by role name.
+     * Returns all roles as an associative array keyed by role name (PHP may represent numeric names as integer keys).
      *
-     * @return array<string, RoleInterface>
+     * @return array<array-key, RoleInterface>
      */
     public function toArray(): array;
 }

@@ -19,7 +19,7 @@ use IteratorAggregate;
  * read-only - implementations are free to mutate internally (e.g. ORM
  * hydration), but consumers of this contract observe a stable set.
  *
- * @extends IteratorAggregate<string, PermissionInterface>
+ * @extends IteratorAggregate<array-key, PermissionInterface>
  */
 interface PermissionCollectionInterface extends IteratorAggregate, Countable, Arrayable
 {
@@ -52,9 +52,9 @@ interface PermissionCollectionInterface extends IteratorAggregate, Countable, Ar
     ): bool;
 
     /**
-     * Returns all permissions as an associative array keyed by permission name.
+     * Returns all permissions as an associative array keyed by permission name (PHP may represent numeric names as integer keys).
      *
-     * @return array<string, PermissionInterface>
+     * @return array<array-key, PermissionInterface>
      */
     public function toArray(): array;
 }

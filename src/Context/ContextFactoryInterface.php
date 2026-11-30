@@ -13,7 +13,7 @@ namespace Componenta\Policy\Context;
 interface ContextFactoryInterface
 {
     /**
-     * @param array<string, mixed> $attributes Initial attributes provided by the caller.
+     * @param array<array-key, mixed> $attributes Initial attributes provided by the caller.
      */
     public function create(string $actionId, array $attributes = []): ContextInterface;
 }

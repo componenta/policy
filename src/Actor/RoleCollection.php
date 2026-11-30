@@ -20,7 +20,7 @@ use Componenta\Policy\Internal\CollectionElement;
  */
 final class RoleCollection implements RoleCollectionInterface
 {
-    /** @var array<string, RoleInterface> */
+    /** @var array<array-key, RoleInterface> */
     private array $roles = [];
 
     /** @param iterable<RoleInterface> $roles */
@@ -68,7 +68,7 @@ final class RoleCollection implements RoleCollectionInterface
         return $this->containsName(self::roleName($role));
     }
 
-    /** @return array<string, RoleInterface> */
+    /** @return array<array-key, RoleInterface> */
     public function toArray(): array
     {
         $this->assertStableNames();
@@ -76,7 +76,7 @@ final class RoleCollection implements RoleCollectionInterface
         return $this->roles;
     }
 
-    /** @return \ArrayIterator<string, RoleInterface> */
+    /** @return \ArrayIterator<array-key, RoleInterface> */
     public function getIterator(): \ArrayIterator
     {
         return new \ArrayIterator($this->toArray());

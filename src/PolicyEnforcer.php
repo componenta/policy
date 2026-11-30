@@ -77,7 +77,7 @@ final readonly class PolicyEnforcer
      * cannot be evaluated because the actor, context, or policy configuration is
      * invalid.
      *
-     * @param ContextInterface|array<string, mixed> $context Array is promoted through {@see ContextFactoryInterface}.
+     * @param ContextInterface|array<array-key, mixed> $context Array is promoted through {@see ContextFactoryInterface}.
      *
      * @return true|AccessDenied `true` when allowed, otherwise a structured access denial.
      *
@@ -105,7 +105,7 @@ final readonly class PolicyEnforcer
      *
      * Policy-layer exceptions are not wrapped as access denials.
      *
-     * @param ContextInterface|array<string, mixed> $context Array is promoted through {@see ContextFactoryInterface}.
+     * @param ContextInterface|array<array-key, mixed> $context Array is promoted through {@see ContextFactoryInterface}.
      *
      * @throws AccessDeniedException When the resolved policy denies access or no policy is found under {@see MissingPolicyBehavior::DENY}.
      * @throws PolicyExceptionInterface When policy evaluation fails due to invalid actor/context/configuration.
@@ -131,7 +131,7 @@ final readonly class PolicyEnforcer
      * Policy-layer exceptions are not swallowed. Invalid actor/context errors
      * should remain visible because they are not authorization denials.
      *
-     * @param ContextInterface|array<string, mixed> $context Array is promoted through {@see ContextFactoryInterface}.
+     * @param ContextInterface|array<array-key, mixed> $context Array is promoted through {@see ContextFactoryInterface}.
      *
      * @throws PolicyExceptionInterface When policy evaluation fails due to invalid actor/context/configuration.
      */
@@ -160,7 +160,7 @@ final readonly class PolicyEnforcer
             : new DenyReason("No policy defined for action '$actionId'");
     }
 
-    /** @param ContextInterface|array<string, mixed> $context */
+    /** @param ContextInterface|array<array-key, mixed> $context */
     private function resolveContext(string $actionId, ContextInterface|array $context): ContextInterface
     {
         ActionId::validate($actionId);

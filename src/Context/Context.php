@@ -17,13 +17,13 @@ final readonly class Context implements ContextInterface
 {
     private const int MAX_ARRAY_ENTRIES = 100_000;
 
-    /** @var array<string, mixed> */
+    /** @var array<array-key, mixed> */
     private array $attributes;
 
-    /** @var array<string, true> */
+    /** @var array<array-key, true> */
     private array $referencedAttributes;
 
-    /** @param array<string, mixed> $attributes */
+    /** @param array<array-key, mixed> $attributes */
     public function __construct(array $attributes = [])
     {
         $snapshot = [];
@@ -45,7 +45,7 @@ final readonly class Context implements ContextInterface
         $this->referencedAttributes = $referenced;
     }
 
-    /** @param array<string, mixed> $attributes */
+    /** @param array<array-key, mixed> $attributes */
     public static function create(array $attributes = []): self
     {
         return new self($attributes);
