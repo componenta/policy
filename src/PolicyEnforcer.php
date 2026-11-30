@@ -95,21 +95,12 @@ final readonly class PolicyEnforcer
         object $actor,
         ContextInterface|array $context = [],
     ): true|AccessDenied {
-        ActionId::validate($actionId);
         $context = $this->resolveContext($actionId, $context);
-        $policy = $this->provider->provideFor($actionId);
+        $result = $this->evaluate($actionId, $actor, $context);
 
-        if ($policy === null) {
-            return $this->handleMissingPolicy($actionId, $actor, $context, $this->behavior);
-        }
-
-        $result = $policy->enforce($actor, $context);
-
-        if ($result === true) {
-            return true;
-        }
-
-        return AccessDenied::fromReason($result, $actionId, $actor, $context);
+        return $result === true
+            ? true
+            : AccessDenied::fromReason($result, $actionId, $actor, $context);
     }
 
     /**
@@ -139,7 +130,7 @@ final readonly class PolicyEnforcer
     }
 
     /**
-     * Boolean shortcut over {@see check()}.
+     * Boolean form of the same evaluation as {@see check()}, without a detailed denial allocation.
      *
      * Returns `true` only when the action is allowed. Any authorization denial is
      * collapsed to `false`.
@@ -156,30 +147,31 @@ final readonly class PolicyEnforcer
         object $actor,
         ContextInterface|array $context = [],
     ): bool {
-        return $this->check($actionId, $actor, $context) === true;
-    }
-
-    private function handleMissingPolicy(
-        string $actionId,
-        object $actor,
-        ContextInterface $context,
-        MissingPolicyBehavior $behavior,
-    ): true|AccessDenied {
-        if ($behavior === MissingPolicyBehavior::ALLOW) {
-            return true;
-        }
-
-        return AccessDenied::fromReason(
-            new DenyReason("No policy defined for action '$actionId'"),
+        return $this->evaluate(
             $actionId,
             $actor,
-            $context,
-        );
+            $this->resolveContext($actionId, $context),
+        ) === true;
+    }
+
+    private function evaluate(string $actionId, object $actor, ContextInterface $context): true|DenyReason
+    {
+        $policy = $this->provider->provideFor($actionId);
+
+        if ($policy !== null) {
+            return $policy->enforce($actor, $context);
+        }
+
+        return $this->behavior === MissingPolicyBehavior::ALLOW
+            ? true
+            : new DenyReason("No policy defined for action '$actionId'");
     }
 
     /** @param ContextInterface|array<string, mixed> $context */
     private function resolveContext(string $actionId, ContextInterface|array $context): ContextInterface
     {
+        ActionId::validate($actionId);
+
         if (is_array($context)) {
             if (array_key_exists(self::ATTR_MISSING_POLICY_BEHAVIOR, $context)) {
                 throw new ReservedPolicyContextAttributeException(self::ATTR_MISSING_POLICY_BEHAVIOR);

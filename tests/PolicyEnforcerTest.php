@@ -186,3 +186,26 @@ it('rejects invalid action identifiers before a permissive fallback or provider 
         ->toThrow(\Componenta\Policy\Exception\InvalidActionIdException::class)
         ->and($provider->calls)->toBe([]);
 })->with(['', '0', '42', '-1']);
+
+
+it('keeps check, can and enforce on the same missing-policy decision path', function (MissingPolicyBehavior $behavior): void {
+    $actor = policyTestActor();
+    $context = new Context(['request' => 'current']);
+    $provider = new FakeProvider();
+    $enforcer = new PolicyEnforcer($provider, behavior: $behavior);
+    $expected = $behavior === MissingPolicyBehavior::ALLOW;
+
+    expect($enforcer->can('unmapped', $actor, $context))->toBe($expected);
+    $checked = $enforcer->check('unmapped', $actor, $context);
+    if ($expected) {
+        expect($checked)->toBeTrue();
+        $enforcer->enforce('unmapped', $actor, $context);
+    } else {
+        expect($checked)->toBeInstanceOf(AccessDenied::class)
+            ->and($checked->actor)->toBe($actor)
+            ->and($checked->context)->toBe($context);
+        expect(fn () => $enforcer->enforce('unmapped', $actor, $context))
+            ->toThrow(AccessDeniedException::class, 'No policy defined');
+    }
+    expect($provider->calls)->toBe(['unmapped' => 3]);
+})->with([MissingPolicyBehavior::DENY, MissingPolicyBehavior::ALLOW]);
