@@ -26,7 +26,8 @@ use Componenta\Policy\Policies\Internal\RoleSources;
  * target role. An explicit hierarchy strategy has exclusive authority over
  * comparisons. Without one, every actor role must support native comparison
  * before any comparison is made; target roles need only implement RoleInterface.
- * Identical subjects share one role snapshot, and a role cannot outrank itself.
+ * Identical subjects share one role snapshot; shared collections are enumerated
+ * once, and a role cannot outrank itself.
  *
  * The target must be supplied in the context under {@see self::ATTR_TARGET}
  * and expose a role or role collection. For role-aware actors and targets
@@ -54,9 +55,9 @@ final class HierarchyPolicy extends AbstractPolicy
         }
 
         $target = $context->getAttribute(self::ATTR_TARGET);
-        $targetRoles = RoleSources::extract($target);
+        $targetSources = RoleSources::extract($target);
 
-        if ($targetRoles === null) {
+        if ($targetSources === null) {
             throw InvalidPolicyContextAttributeException::expected(
                 attribute: self::ATTR_TARGET,
                 value: $target,
@@ -69,17 +70,19 @@ final class HierarchyPolicy extends AbstractPolicy
         }
 
         $sameSubject = $actor === $target;
-        $actorRoles = $sameSubject ? $targetRoles : RoleSources::extract($actor);
+        $actorSources = $sameSubject ? $targetSources : RoleSources::extract($actor);
 
-        if ($actorRoles === null) {
+        if ($actorSources === null) {
             throw InvalidPolicyActorException::expected(
                 actor: $actor,
                 expectedType: RoleAwareInterface::class . '|' . RoleCollectionAwareInterface::class . '|' . RoleInterface::class . '|' . RoleCollectionInterface::class,
             );
         }
 
-        $actorRoles = self::normalizeRoles($actorRoles);
-        $targetRoles = $sameSubject ? $actorRoles : self::normalizeRoles($targetRoles);
+        // Both source sets retain their collection objects throughout normalization.
+        $collectionRoles = [];
+        $actorRoles = self::normalizeRoles($actorSources, $collectionRoles);
+        $targetRoles = $sameSubject ? $actorRoles : self::normalizeRoles($targetSources, $collectionRoles);
 
         if ($actorRoles === []) {
             return $this->deny('Actor has no roles to compare');
@@ -102,15 +105,33 @@ final class HierarchyPolicy extends AbstractPolicy
 
     /**
      * @param array{roles: list<RoleInterface>, collections: list<RoleCollectionInterface>} $sources
+     * @param array<int, list<RoleInterface>> $collectionRoles Snapshots local to this evaluation.
      * @return list<RoleInterface>
      */
-    private static function normalizeRoles(array $sources): array
+    private static function normalizeRoles(array $sources, array &$collectionRoles): array
     {
         $result = $sources['roles'];
+        $seen = [];
+        foreach ($result as $role) {
+            $seen[spl_object_id($role)] = true;
+        }
 
         foreach ($sources['collections'] as $collection) {
-            foreach ($collection as $role) {
-                $result[] = CollectionElement::role($role);
+            $id = spl_object_id($collection);
+            if (!isset($collectionRoles[$id])) {
+                $roles = [];
+                foreach ($collection as $role) {
+                    $roles[] = CollectionElement::role($role);
+                }
+                $collectionRoles[$id] = $roles;
+            }
+
+            foreach ($collectionRoles[$id] as $role) {
+                $roleId = spl_object_id($role);
+                if (!isset($seen[$roleId])) {
+                    $seen[$roleId] = true;
+                    $result[] = $role;
+                }
             }
         }
 

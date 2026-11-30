@@ -424,3 +424,29 @@ it('combines permissions from distinct role instances with equal names without d
     expect((new PermissionPolicy([new FakePermission('read'), new FakePermission('write')]))->enforce($actor, $this->context))
         ->toBeTrue();
 });
+
+
+it('does not confuse successive lazy role instances when PHP reuses released object IDs', function (): void {
+    $roles = new class implements RoleCollectionInterface {
+        public function getIterator(): Traversable
+        {
+            for ($i = 0; $i < 32; ++$i) {
+                yield 'role.' . $i => new FakeRole('role.' . $i, ['permission.' . $i]);
+            }
+        }
+        public function count(): int { return 32; }
+        public function toArray(): array { return iterator_to_array($this); }
+        public function contains(
+            RoleInterface|RoleCollectionInterface|string $role,
+            ContainsMode $mode = ContainsMode::ANY,
+        ): bool {
+            return (new RoleCollection($this))->contains($role, $mode);
+        }
+    };
+    $required = [];
+    for ($i = 0; $i < 32; ++$i) {
+        $required[] = new FakePermission('permission.' . $i);
+    }
+
+    expect((new PermissionPolicy($required))->enforce($roles, $this->context))->toBeTrue();
+});

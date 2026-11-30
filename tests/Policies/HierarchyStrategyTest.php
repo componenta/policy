@@ -296,3 +296,50 @@ it('preserves native capability validation and rejects an erroneous native self-
         ->and($policy->enforce($role, hierarchyTargetContext($role)))->toBeInstanceOf(DenyReason::class)
         ->and($role->comparisons)->toBe([]);
 });
+
+
+it('uses one snapshot of a lazy role collection shared by two different subjects', function (): void {
+    $shared = new class implements \Componenta\Policy\Actor\RoleCollectionInterface {
+        public int $reads = 0;
+        public function getIterator(): Traversable
+        {
+            $name = ++$this->reads === 1 ? 'admin' : 'reader';
+            yield $name => new PlainHierarchyRole($name);
+        }
+        public function count(): int { return 1; }
+        public function toArray(): array { return iterator_to_array($this); }
+        public function contains(
+            RoleInterface|\Componenta\Policy\Actor\RoleCollectionInterface|string $role,
+            \Componenta\Policy\ContainsMode $mode = \Componenta\Policy\ContainsMode::ANY,
+        ): bool {
+            return (new RoleCollection($this))->contains($role, $mode);
+        }
+    };
+    $actor = new readonly class($shared) implements \Componenta\Policy\Actor\RoleCollectionAwareInterface {
+        public function __construct(public \Componenta\Policy\Actor\RoleCollectionInterface $roles) {}
+    };
+    $target = clone $actor;
+    $policy = new HierarchyPolicy(new \Componenta\Policy\Actor\RankRoleHierarchy(['admin' => 2, 'reader' => 1]));
+
+    expect($policy->enforce($actor, hierarchyTargetContext($target)))->toBeInstanceOf(DenyReason::class)
+        ->and($shared->reads)->toBe(1)
+        ->and($policy->enforce($actor, hierarchyTargetContext($target)))->toBeInstanceOf(DenyReason::class)
+        ->and($shared->reads)->toBe(2);
+});
+
+it('does not compare the same role instance twice when it is exposed through multiple role capabilities', function (): void {
+    $role = new PlainHierarchyRole('editor');
+    $reader = new PlainHierarchyRole('reader');
+    $actor = new readonly class($role) implements \Componenta\Policy\Actor\RoleAwareInterface, \Componenta\Policy\Actor\RoleCollectionAwareInterface {
+        public \Componenta\Policy\Actor\RoleCollectionInterface $roles;
+        public function __construct(public RoleInterface $role)
+        {
+            $this->roles = new RoleCollection([$role]);
+        }
+    };
+    $strategy = new GraphHierarchyProbe([]);
+    $policy = new HierarchyPolicy($strategy);
+
+    expect($policy->enforce($actor, hierarchyTargetContext($reader)))->toBeInstanceOf(DenyReason::class)
+        ->and($strategy->comparisons)->toBe([[$role, $reader]]);
+});
