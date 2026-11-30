@@ -53,7 +53,11 @@ final readonly class Context implements ContextInterface
 
     public function getAttribute(string $name, mixed $default = null): mixed
     {
-        $value = $this->attributes[$name] ?? $default;
+        if (!array_key_exists($name, $this->attributes)) {
+            return $default;
+        }
+
+        $value = $this->attributes[$name];
 
         if (!isset($this->referencedAttributes[$name]) || !is_array($value)) {
             return $value;
@@ -166,6 +170,10 @@ final readonly class Context implements ContextInterface
             [$source, &$target] = $frame;
             self::consumeEntries($source, $remaining);
             $slots = array_pad($source, count($source) + 1, null);
+            // Preserve key order and PHP's next automatic integer index, including
+            // deleted numeric keys. array_replace detaches existing reference cells
+            // instead of assigning through them; the slots below start as plain nulls.
+            $target = array_replace($source, array_fill_keys(array_keys($source), null));
 
             foreach ($source as $key => $value) {
                 $reference = \ReflectionReference::fromArrayElement($source, $key);

@@ -17,7 +17,9 @@ it('distinguishes a null-valued attribute from a missing one', function () {
     $context = new Context(['a' => null]);
 
     expect($context->hasAttribute('a'))->toBeTrue()
-        ->and($context->hasAttribute('b'))->toBeFalse();
+        ->and($context->hasAttribute('b'))->toBeFalse()
+        ->and($context->getAttribute('a', 'fallback'))->toBeNull()
+        ->and($context->getAttribute('b', 'fallback'))->toBe('fallback');
 });
 
 it('returns all attributes as a plain associative array via toArray()', function () {
@@ -310,4 +312,26 @@ it('can safely read and export referenced arrays at the copy budget boundary', f
     expect($read['reference'])->toBe(1)
         ->and($export['data']['reference'])->toBe(1)
         ->and($read['payload'])->toHaveCount(99_998);
+});
+
+
+it('preserves the next automatic integer index of reference-containing arrays on all reads', function (): void {
+    $value = 'original';
+    $payload = ['ref' => &$value, 7 => 'seven'];
+    $payload[100] = 'deleted';
+    unset($payload[100]);
+
+    $context = new Context(['payload' => $payload]);
+    $value = 'changed';
+
+    foreach ([$context->getAttribute('payload'), $context->toArray()['payload'],
+        $context->withAttribute('other', true)->getAttribute('payload')] as $read) {
+        $read[] = 'appended';
+        expect(array_keys($read))->toBe(['ref', 7, 101])
+            ->and($read['ref'])->toBe('original')
+            ->and($read[101])->toBe('appended');
+    }
+
+    expect($context->getAttribute('payload'))->toBe(['ref' => 'original', 7 => 'seven'])
+        ->and($value)->toBe('changed');
 });

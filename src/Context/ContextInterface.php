@@ -14,6 +14,7 @@ use Componenta\Arrayable\Arrayable;
  */
 interface ContextInterface extends Arrayable
 {
+    /** Returns the default only when the attribute is absent; an explicit null is a value. */
     public function getAttribute(string $name, mixed $default = null): mixed;
 
     /**
