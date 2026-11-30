@@ -82,10 +82,12 @@ final class PermissionCollection implements PermissionCollectionInterface
         PermissionInterface|PermissionCollectionInterface|string $permission,
         ContainsMode $mode = ContainsMode::ANY,
     ): bool {
+        $snapshot = $this->permissions;
+
         if ($permission instanceof PermissionCollectionInterface) {
             if ($mode === ContainsMode::ANY) {
                 foreach ($permission as $p) {
-                    if ($this->containsName(CollectionElement::permission($p)->getName())) {
+                    if ($this->containsName($snapshot, CollectionElement::permission($p)->getName())) {
                         return true;
                     }
                 }
@@ -94,7 +96,7 @@ final class PermissionCollection implements PermissionCollectionInterface
             }
 
             foreach ($permission as $p) {
-                if (!$this->containsName(CollectionElement::permission($p)->getName())) {
+                if (!$this->containsName($snapshot, CollectionElement::permission($p)->getName())) {
                     return false;
                 }
             }
@@ -102,7 +104,7 @@ final class PermissionCollection implements PermissionCollectionInterface
             return true;
         }
 
-        return $this->containsName(self::permissionName($permission));
+        return $this->containsName($snapshot, self::permissionName($permission));
     }
 
     /**
@@ -112,9 +114,12 @@ final class PermissionCollection implements PermissionCollectionInterface
      */
     public function toArray(): array
     {
-        $this->assertStableNames();
+        $snapshot = $this->permissions;
+        foreach ($snapshot as $name => $permission) {
+            $this->assertName((string) $name, $permission);
+        }
 
-        return $this->permissions;
+        return $snapshot;
     }
 
     /**
@@ -137,22 +142,16 @@ final class PermissionCollection implements PermissionCollectionInterface
         return count($this->permissions);
     }
 
-    private function containsName(string $name): bool
+    /** @param array<array-key, PermissionInterface> $snapshot */
+    private function containsName(array $snapshot, string $name): bool
     {
-        if (!isset($this->permissions[$name])) {
+        if (!isset($snapshot[$name])) {
             return false;
         }
 
-        $this->assertName($name, $this->permissions[$name]);
+        $this->assertName($name, $snapshot[$name]);
 
         return true;
-    }
-
-    private function assertStableNames(): void
-    {
-        foreach ($this->permissions as $name => $permission) {
-            $this->assertName((string) $name, $permission);
-        }
     }
 
     private function assertName(string $registeredName, PermissionInterface $permission): void

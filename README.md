@@ -35,7 +35,7 @@ There is no universal actor composite interface. `PolicyEnforcer` accepts `objec
 - `RoleInterface` or `RoleCollectionInterface` directly where role policies accept role objects themselves;
 - application-specific capability interfaces for custom policies.
 
-`RoleInterface` exposes its stable name through the read-only `public string $name` property. `RoleCollection` and the built-in role policies use that property directly. Role and permission names must remain stable while registered in a collection. Remove the original registration before changing and re-adding a name. Built-in collections reject inconsistent entries when encountered by indexed lookup or enumeration; `contains()` on a missing index does not scan unrelated entries.
+`RoleInterface` exposes its stable name through the read-only `public string $name` property. `RoleCollection` and the built-in role policies use that property directly. Role and permission names must remain stable while registered in a collection. Remove the original registration before changing and re-adding a name. Built-in collections reject inconsistent entries when encountered by indexed lookup or enumeration; `contains()` on a missing index does not scan unrelated entries. Each `contains()` or `toArray()` invocation uses one receiver membership snapshot captured before reading external names or iterators. This is a shallow snapshot, not an atomic transaction or a clone of domain objects; later calls observe membership changes.
 
 ## Actor semantics
 

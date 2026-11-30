@@ -76,3 +76,110 @@ it('does not confuse numeric canonical names with distinct strings', function ()
     expect($permissions->contains('01'))->toBeTrue()
         ->and($permissions->contains('1'))->toBeFalse();
 });
+
+
+it('exports only the membership snapshot validated at the beginning of a permission collection read', function (): void {
+    $added = new class implements PermissionInterface {
+        public string $name = 'posts.delete';
+        public function getName(): string { return $this->name; }
+    };
+    $original = new class implements PermissionInterface {
+        public ?Closure $onRead = null;
+
+        public function getName(): string
+        {
+            $callback = $this->onRead;
+            $this->onRead = null;
+            $callback?->__invoke();
+
+            return 'posts.read';
+        }
+    };
+    $collection = new PermissionCollection([$original]);
+    $original->onRead = static function () use ($collection, $added): void {
+        $collection->add($added);
+        $added->name = 'posts.audit';
+    };
+    $actor = new readonly class($collection) implements PermissionAwareInterface {
+        public function __construct(public PermissionCollectionInterface $permissions) {}
+    };
+    $policy = new PermissionPolicy(new FakePermission('posts.delete'));
+
+    expect($policy->enforce($actor, new Context()))->toBeInstanceOf(DenyReason::class)
+        ->and(fn () => $collection->toArray())->toThrow(InvalidPermissionCollectionException::class);
+
+    $collection->remove('posts.delete');
+    $collection->add($added);
+    expect(array_keys($collection->toArray()))->toBe(['posts.read', 'posts.audit']);
+});
+
+it('does not export roles added during name validation until the next read', function (): void {
+    $original = new class implements RoleInterface {
+        public ?Closure $onRead = null;
+        public string $name {
+            get {
+                $callback = $this->onRead;
+                $this->onRead = null;
+                $callback?->__invoke();
+
+                return 'reader';
+            }
+        }
+        public PermissionCollectionInterface $permissions;
+        public function __construct() { $this->permissions = new PermissionCollection(); }
+    };
+    $added = new \Componenta\Policy\Tests\Fixture\FakeRole('editor');
+    $collection = new RoleCollection([$original]);
+    $original->onRead = static fn () => $collection->add($added);
+
+    expect(iterator_to_array($collection))->toBe(['reader' => $original])
+        ->and($collection->toArray())->toBe(['reader' => $original, 'editor' => $added]);
+});
+
+it('does not combine different receiver permission sets during an ALL containment check', function (): void {
+    $collection = new PermissionCollection([new FakePermission('read')]);
+    $required = new class($collection) implements PermissionCollectionInterface {
+        public function __construct(private PermissionCollection $receiver) {}
+        public function getIterator(): Traversable
+        {
+            yield 'read' => new FakePermission('read');
+            $this->receiver->remove('read');
+            $this->receiver->add(new FakePermission('write'));
+            yield 'write' => new FakePermission('write');
+        }
+        public function count(): int { return 2; }
+        public function toArray(): array { return iterator_to_array($this); }
+        public function contains(PermissionInterface|PermissionCollectionInterface|string $permission, \Componenta\Policy\ContainsMode $mode = \Componenta\Policy\ContainsMode::ANY): bool
+        {
+            return (new PermissionCollection($this))->contains($permission, $mode);
+        }
+    };
+
+    expect($collection->contains($required, \Componenta\Policy\ContainsMode::ALL))->toBeFalse()
+        ->and($collection->contains('read'))->toBeFalse()
+        ->and($collection->contains('write'))->toBeTrue();
+});
+
+it('does not combine different receiver role sets during an ALL containment check', function (): void {
+    $collection = new RoleCollection([new \Componenta\Policy\Tests\Fixture\FakeRole('reader')]);
+    $required = new class($collection) implements \Componenta\Policy\Actor\RoleCollectionInterface {
+        public function __construct(private RoleCollection $receiver) {}
+        public function getIterator(): Traversable
+        {
+            yield 'reader' => new \Componenta\Policy\Tests\Fixture\FakeRole('reader');
+            $this->receiver->remove('reader');
+            $this->receiver->add(new \Componenta\Policy\Tests\Fixture\FakeRole('editor'));
+            yield 'editor' => new \Componenta\Policy\Tests\Fixture\FakeRole('editor');
+        }
+        public function count(): int { return 2; }
+        public function toArray(): array { return iterator_to_array($this); }
+        public function contains(RoleInterface|\Componenta\Policy\Actor\RoleCollectionInterface|string $role, \Componenta\Policy\ContainsMode $mode = \Componenta\Policy\ContainsMode::ANY): bool
+        {
+            return (new RoleCollection($this))->contains($role, $mode);
+        }
+    };
+
+    expect($collection->contains($required, \Componenta\Policy\ContainsMode::ALL))->toBeFalse()
+        ->and($collection->contains('reader'))->toBeFalse()
+        ->and($collection->contains('editor'))->toBeTrue();
+});

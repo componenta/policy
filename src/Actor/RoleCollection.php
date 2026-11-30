@@ -45,10 +45,12 @@ final class RoleCollection implements RoleCollectionInterface
         RoleInterface|RoleCollectionInterface|string $role,
         ContainsMode $mode = ContainsMode::ANY,
     ): bool {
+        $snapshot = $this->roles;
+
         if ($role instanceof RoleCollectionInterface) {
             if ($mode === ContainsMode::ANY) {
                 foreach ($role as $item) {
-                    if ($this->containsName(CollectionElement::role($item)->name)) {
+                    if ($this->containsName($snapshot, CollectionElement::role($item)->name)) {
                         return true;
                     }
                 }
@@ -57,7 +59,7 @@ final class RoleCollection implements RoleCollectionInterface
             }
 
             foreach ($role as $item) {
-                if (!$this->containsName(CollectionElement::role($item)->name)) {
+                if (!$this->containsName($snapshot, CollectionElement::role($item)->name)) {
                     return false;
                 }
             }
@@ -65,15 +67,18 @@ final class RoleCollection implements RoleCollectionInterface
             return true;
         }
 
-        return $this->containsName(self::roleName($role));
+        return $this->containsName($snapshot, self::roleName($role));
     }
 
     /** @return array<array-key, RoleInterface> */
     public function toArray(): array
     {
-        $this->assertStableNames();
+        $snapshot = $this->roles;
+        foreach ($snapshot as $name => $role) {
+            $this->assertName((string) $name, $role);
+        }
 
-        return $this->roles;
+        return $snapshot;
     }
 
     /** @return \ArrayIterator<array-key, RoleInterface> */
@@ -87,22 +92,16 @@ final class RoleCollection implements RoleCollectionInterface
         return count($this->roles);
     }
 
-    private function containsName(string $name): bool
+    /** @param array<array-key, RoleInterface> $snapshot */
+    private function containsName(array $snapshot, string $name): bool
     {
-        if (!isset($this->roles[$name])) {
+        if (!isset($snapshot[$name])) {
             return false;
         }
 
-        $this->assertName($name, $this->roles[$name]);
+        $this->assertName($name, $snapshot[$name]);
 
         return true;
-    }
-
-    private function assertStableNames(): void
-    {
-        foreach ($this->roles as $name => $role) {
-            $this->assertName((string) $name, $role);
-        }
     }
 
     private function assertName(string $registeredName, RoleInterface $role): void
