@@ -168,12 +168,20 @@ final class PermissionPolicy extends AbstractPolicy
 
         if ($source instanceof PermissionCollection) {
             // The built-in collection validates all indexed names on export.
-            // Match only the required keys without constructing an iterator or
-            // reading every permission object's name a second time.
+            // Iterate the smaller of the two maps. In particular, avoid scanning
+            // all required permissions again for each small role collection.
             $held = $source->toArray();
-            foreach ($matches as $name => $matched) {
-                if (!$matched && isset($held[$name])) {
-                    $matches[$name] = true;
+            if (count($held) <= count($matches)) {
+                foreach ($held as $name => $permission) {
+                    if (isset($matches[$name])) {
+                        $matches[$name] = true;
+                    }
+                }
+            } else {
+                foreach ($matches as $name => $matched) {
+                    if (!$matched && isset($held[$name])) {
+                        $matches[$name] = true;
+                    }
                 }
             }
 

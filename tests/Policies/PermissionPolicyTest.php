@@ -339,3 +339,29 @@ it('propagates a permission source failure even when another source could grant 
         expect($exception)->toBe($failure);
     }
 });
+
+
+it('matches a large required set across sparse collections without losing any role source', function (ContainsMode $mode): void {
+    $roles = new RoleCollection();
+    $required = [];
+    for ($i = 0; $i < 128; ++$i) {
+        $name = 'permission.' . $i;
+        $roles->add(new FakeRole('role.' . $i, [$name]));
+        $required[] = new FakePermission($name);
+    }
+    $policy = new PermissionPolicy($required, $mode);
+
+    expect($policy->enforce($roles, $this->context))->toBeTrue();
+
+    $roles->remove('role.127');
+    $result = $policy->enforce($roles, $this->context);
+    if ($mode === ContainsMode::ALL) {
+        expect($result)->toBeInstanceOf(DenyReason::class)
+            ->and($result->value)->toContain('permission.127');
+    } else {
+        expect($result)->toBeTrue();
+    }
+
+    expect($policy->enforce(new RoleCollection(), $this->context))
+        ->toBeInstanceOf(DenyReason::class);
+})->with([ContainsMode::ALL, ContainsMode::ANY]);

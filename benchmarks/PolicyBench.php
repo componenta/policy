@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Componenta\Policy\Benchmarks;
 
+use Componenta\Policy\Actor\RoleCollection;
 use Componenta\Policy\ContainsMode;
 use Componenta\Policy\Context\Context;
 use Componenta\Policy\Context\ContextInterface;
@@ -39,6 +40,8 @@ final class PolicyBench
     private PermissionPolicy $anyPermission;
     private PermissionPolicy $missingPermission;
     private PermissionPolicy $largePermission;
+    private RoleCollection $sparseRoles;
+    private PermissionPolicy $sparsePermissions;
     private HierarchyPolicy $hierarchy;
     private OwnerPolicy $owner;
     private CallbackPolicy $callback;
@@ -64,6 +67,14 @@ final class PolicyBench
         $this->anyPermission = new PermissionPolicy([new FakePermission('posts.delete'), new FakePermission('posts.update')], ContainsMode::ANY);
         $this->missingPermission = new PermissionPolicy(new FakePermission('posts.delete'));
         $this->largePermission = new PermissionPolicy(new FakePermission('permission.512'));
+        $this->sparseRoles = new RoleCollection();
+        $required = [];
+        for ($i = 0; $i < 512; ++$i) {
+            $name = 'sparse.' . $i;
+            $this->sparseRoles->add(new FakeRole('role.' . $i, [$name]));
+            $required[] = new FakePermission($name);
+        }
+        $this->sparsePermissions = new PermissionPolicy($required);
         $this->hierarchy = new HierarchyPolicy();
         $this->owner = new OwnerPolicy();
         $this->callback = new CallbackPolicy(static fn (object $actor, ContextInterface $context): true|DenyReason =>
@@ -107,6 +118,12 @@ final class PolicyBench
     public function benchPermissionLarge(): void
     {
         $this->largePermission->enforce($this->largeActor, $this->context);
+    }
+
+    #[Bench\Revs(100)]
+    public function benchSparsePermissionSources(): void
+    {
+        $this->sparsePermissions->enforce($this->sparseRoles, $this->context);
     }
 
     public function benchHierarchy(): void
