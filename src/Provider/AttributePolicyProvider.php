@@ -23,7 +23,8 @@ use UnexpectedValueException;
  *   surfaces attributes inherited from a non-overridden parent method);
  * - `Class` - class-level attributes, collected along the whole parent chain.
  *
- * Multiple attributes on one target are combined via {@see AllOfPolicy} (AND).
+ * Multiple attributes on one target are combined via {@see AllOfPolicy} (AND)
+ * in declaration order.
  * Class-level attributes are never mixed into method-level lookups.
  *
  * Supports three attribute kinds:
@@ -99,22 +100,24 @@ final class AttributePolicyProvider implements PolicyProviderInterface
     {
         $policies = [];
 
-        foreach ($reflector->getAttributes(PolicyInterface::class, \ReflectionAttribute::IS_INSTANCEOF) as $attribute) {
-            $policies[] = $this->resolveDeclaration($attribute->newInstance());
-        }
+        // Reflection returns attributes in declaration order. Filter before instantiation
+        // so unrelated attributes cannot run their constructors.
+        foreach ($reflector->getAttributes() as $attribute) {
+            $name = $attribute->getName();
 
-        // Policy and its subclasses carry a class name resolved through the DI factory,
-        // enabling policies with container-managed dependencies.
-        foreach ($reflector->getAttributes(Policy::class, \ReflectionAttribute::IS_INSTANCEOF) as $attribute) {
-            $policies[] = $this->resolveDeclaration($attribute->newInstance());
-        }
-
-        foreach ($reflector->getAttributes(AllOf::class) as $attribute) {
-            $policies[] = $this->resolveComposite($attribute->newInstance());
-        }
-
-        foreach ($reflector->getAttributes(OneOf::class) as $attribute) {
-            $policies[] = $this->resolveComposite($attribute->newInstance());
+            if (is_a($name, PolicyInterface::class, true) || is_a($name, Policy::class, true)) {
+                $declaration = $attribute->newInstance();
+                if (!$declaration instanceof Policy && !$declaration instanceof PolicyInterface) {
+                    throw new UnexpectedValueException('Invalid reflected policy declaration.');
+                }
+                $policies[] = $this->resolveDeclaration($declaration);
+            } elseif (is_a($name, AllOf::class, true) || is_a($name, OneOf::class, true)) {
+                $declaration = $attribute->newInstance();
+                if (!$declaration instanceof AllOf && !$declaration instanceof OneOf) {
+                    throw new UnexpectedValueException('Invalid reflected policy composite.');
+                }
+                $policies[] = $this->resolveComposite($declaration);
+            }
         }
 
         return $policies;
@@ -150,6 +153,14 @@ final class AttributePolicyProvider implements PolicyProviderInterface
 
     private function resolvePolicyReference(Policy $policy): PolicyInterface
     {
+        if (!is_a($policy->policy, PolicyInterface::class, true)) {
+            throw new InvalidArgumentException(sprintf(
+                'Referenced policy "%s" must implement %s.',
+                $policy->policy,
+                PolicyInterface::class,
+            ));
+        }
+
         $resolved = $this->factory->make($policy->policy, $policy->arguments);
 
         if (!$resolved instanceof PolicyInterface) {

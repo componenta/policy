@@ -189,3 +189,45 @@ it('preserves AND semantics when direct policies and references are declared sep
 
     expect($policy?->enforce(new stdClass(), new Context()))->not->toBeTrue();
 });
+
+
+#[Policy(stdClass::class)]
+final class InvalidPolicyReferenceTarget {}
+
+it('evaluates mixed policy declarations in source order', function (): void {
+    // The first policy denies; the second would deny for a different reason if reordered.
+    $policy = $this->provider->provideFor(OrderedMixedPolicyDenials::class);
+    $result = $policy->enforce(new stdClass(), new Context());
+
+    expect($result)->toBeInstanceOf(\Componenta\Policy\Exception\DenyReason::class)
+        ->and($result->value)->toBe('first');
+});
+
+#[Policy(Deny::class, ['reason' => 'first'])]
+#[Deny('second')]
+final class OrderedMixedPolicyDenials {}
+
+it('rejects a non-policy class reference before invoking the factory', function (): void {
+    $factory = new class implements FactoryInterface {
+        public int $calls = 0;
+        public function make(string $entry, array $params = []): object
+        {
+            ++$this->calls;
+            return new $entry(...$params);
+        }
+    };
+    $provider = new AttributePolicyProvider($factory);
+
+    expect(fn () => $provider->provideFor(InvalidPolicyReferenceTarget::class))
+        ->toThrow(InvalidArgumentException::class, PolicyInterface::class)
+        ->and($factory->calls)->toBe(0);
+});
+
+it('allows an actor satisfying both the inherited and child restrictions', function (): void {
+    $policy = $this->provider->provideFor(ChildOverridingBasePolicy::class);
+    $actor = new \Componenta\Policy\Tests\Fixture\FakeMultiRoleActor(
+        1, new FakeRole('admin'), new FakeRole('moderator'),
+    );
+
+    expect($policy?->enforce($actor, new Context()))->toBeTrue();
+});
