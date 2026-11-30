@@ -77,3 +77,19 @@ it('preserves defaults for an absent policy section and explicit empty lists', f
             ConfigKey::PROVIDERS => [],
         ])))->toBeInstanceOf(AttributePolicyProvider::class);
 });
+
+
+it('rejects invalid configuration map action identifiers instead of treating numeric keys as a list', function (string $action): void {
+    expect(fn () => (new PolicyProviderFactory())(policyProviderContainerValue([
+        ConfigKey::POLICIES => [$action => new Allow()],
+    ])))->toThrow(\Componenta\Policy\Exception\InvalidActionIdException::class);
+})->with(['', '0', '42', '-1']);
+
+it('preserves string identifiers that PHP does not convert to integer keys', function (): void {
+    $policy = new Allow();
+    $provider = (new PolicyProviderFactory())(policyProviderContainerValue([
+        ConfigKey::POLICIES => ['042' => $policy, 'posts.read' => $policy],
+    ]));
+    expect($provider->provideFor('042'))->toBe($policy)
+        ->and($provider->provideFor('posts.read'))->toBe($policy);
+});

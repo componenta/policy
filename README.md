@@ -220,7 +220,7 @@ Construction stores the closure without running it. Neither decisions nor actor/
 
 ## Action ids
 
-`PolicyEnforcer` receives a string action id explicitly. Integrations may use `ActionIdAwareInterface` to let a subject expose a stable action id:
+`PolicyEnforcer` receives a non-empty string action id explicitly. IDs that PHP converts to integer array keys (for example `0`, `42`, or `-1`) are rejected during registration and resolution; such keys may be reindexed by configuration list merging. Prefer domain IDs such as `posts.read`. Numeric-looking string keys such as `042` remain valid. Integrations may use `ActionIdAwareInterface` to let a subject expose a stable action id:
 
 ```php
 interface ActionIdAwareInterface

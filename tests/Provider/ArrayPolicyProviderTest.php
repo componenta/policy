@@ -119,3 +119,21 @@ it('does not allow replacing a registered callable method through a referenced a
 
     expect($provider->provideFor('x'))->toBe($denial);
 });
+
+
+it('rejects non-representable action identifiers at registration and resolution', function (string $action): void {
+    $policy = RecordingPolicy::allow();
+    $container = new FakeContainer();
+
+    expect(fn () => new ArrayPolicyProvider($container, [$action => $policy]))
+        ->toThrow(\Componenta\Policy\Exception\InvalidActionIdException::class)
+        ->and(fn () => (new ArrayPolicyProvider($container))->provideFor($action))
+        ->toThrow(\Componenta\Policy\Exception\InvalidActionIdException::class);
+})->with(['', '0', '42', '-1']);
+
+it('retains numeric-looking strings that are valid map keys', function (): void {
+    $policy = RecordingPolicy::allow();
+    $provider = new ArrayPolicyProvider(new FakeContainer(), ['042' => $policy, '+42' => $policy]);
+    expect($provider->provideFor('042'))->toBe($policy)
+        ->and($provider->provideFor('+42'))->toBe($policy);
+});

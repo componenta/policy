@@ -176,3 +176,13 @@ it('does not convert context capacity errors into decisions even with permissive
     expect(fn () => $enforcer->can('unmapped', policyTestActor(), ['payload' => $payload]))
         ->toThrow(\Componenta\Policy\Exception\ContextCapacityException::class);
 });
+
+
+it('rejects invalid action identifiers before a permissive fallback or provider can allow them', function (string $action): void {
+    $provider = new FakeProvider();
+    $enforcer = new PolicyEnforcer($provider, behavior: MissingPolicyBehavior::ALLOW);
+
+    expect(fn () => $enforcer->can($action, policyTestActor()))
+        ->toThrow(\Componenta\Policy\Exception\InvalidActionIdException::class)
+        ->and($provider->calls)->toBe([]);
+})->with(['', '0', '42', '-1']);

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Componenta\Policy\Provider;
 
+use Componenta\Policy\Internal\ActionId;
 use Componenta\DI\FactoryInterface;
 use Componenta\Policy\Attribute\AllOf;
 use Componenta\Policy\Attribute\OneOf;
@@ -42,6 +43,8 @@ final class AttributePolicyProvider implements PolicyProviderInterface
 
     public function provideFor(string $actionId): ?PolicyInterface
     {
+        ActionId::validate($actionId);
+
         if (str_contains($actionId, '::')) {
             return $this->discoverFromMethod($actionId);
         }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Componenta\Policy;
 
+use Componenta\Policy\Internal\ActionId;
 use Componenta\Config\ContainerValue;
 use Componenta\DI\FactoryInterface;
 use Componenta\Policy\Provider\ArrayPolicyProvider;
@@ -58,10 +59,10 @@ final class PolicyProviderFactory
         $result = [];
 
         foreach ($value as $actionId => $policy) {
-            if (!is_string($actionId) || $actionId === '') {
-                throw new InvalidArgumentException('Configured policy action IDs must be non-empty strings.');
-            }
+            ActionId::validate((string) $actionId);
 
+            // After validation the key is a string; integer keys are rejected.
+            $actionId = (string) $actionId;
             if ($policy instanceof PolicyInterface) {
                 $result[$actionId] = $policy;
                 continue;

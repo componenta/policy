@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Componenta\Policy\Provider;
 
+use Componenta\Policy\Internal\ActionId;
 use Componenta\Policy\PolicyInterface;
 use Componenta\Policy\PolicyProviderInterface;
 use Psr\Container\ContainerInterface;
@@ -28,6 +29,8 @@ final class ArrayPolicyProvider implements PolicyProviderInterface
         $snapshot = [];
 
         foreach ($policies as $actionId => $policy) {
+            ActionId::validate((string) $actionId);
+            $actionId = (string) $actionId;
             // Retain policy/factory object identity, but not caller-owned array slots.
             $snapshot[$actionId] = is_array($policy)
                 ? array_map(static fn (mixed $part): mixed => $part, $policy)
@@ -39,6 +42,8 @@ final class ArrayPolicyProvider implements PolicyProviderInterface
 
     public function provideFor(string $actionId): ?PolicyInterface
     {
+        ActionId::validate($actionId);
+
         if (!array_key_exists($actionId, $this->policies)) {
             return null;
         }

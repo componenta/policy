@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Componenta\Policy;
 
+use Componenta\Policy\Internal\ActionId;
 use Componenta\Policy\Context\ContextFactory;
 use Componenta\Policy\Context\ContextFactoryInterface;
 use Componenta\Policy\Context\ContextInterface;
@@ -94,6 +95,7 @@ final readonly class PolicyEnforcer
         object $actor,
         ContextInterface|array $context = [],
     ): true|AccessDenied {
+        ActionId::validate($actionId);
         $context = $this->resolveContext($actionId, $context);
         $policy = $this->provider->provideFor($actionId);
 

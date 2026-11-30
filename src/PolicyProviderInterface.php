@@ -13,7 +13,8 @@ namespace Componenta\Policy;
 interface PolicyProviderInterface
 {
     /**
-     * @param string $actionId Domain string (e.g. "posts.create") or "Class::method" / "Class".
+     * @param string $actionId Non-empty domain string (e.g. "posts.create") or "Class::method" / "Class"; not a string PHP converts to an integer array key.
+     * @throws \Componenta\Policy\Exception\InvalidActionIdException For invalid action identifiers.
      */
     public function provideFor(string $actionId): ?PolicyInterface;
 }
