@@ -164,6 +164,28 @@ final class PermissionPolicy extends AbstractPolicy
             // Iterate the smaller of the two maps. In particular, avoid scanning
             // all required permissions again for each small role collection.
             $held = $source->toArray();
+            if ($this->mode === ContainsMode::ANY) {
+                // The entire collection was validated above; no more matching is
+                // needed after the first positive result.
+                if ($matches !== []) {
+                    return;
+                }
+
+                $smaller = $held;
+                $larger = $this->permissions;
+                if (count($smaller) > count($larger)) {
+                    $smaller = $this->permissions;
+                    $larger = $held;
+                }
+                foreach ($smaller as $name => $_) {
+                    if (isset($larger[$name])) {
+                        $matches[$name] = true;
+                        break;
+                    }
+                }
+
+                return;
+            }
             if (count($held) <= count($this->permissions)) {
                 foreach ($held as $name => $permission) {
                     if (isset($this->permissions[$name])) {

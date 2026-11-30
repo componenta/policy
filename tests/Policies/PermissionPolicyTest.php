@@ -13,6 +13,7 @@ use Componenta\Policy\ContainsMode;
 use Componenta\Policy\Context\Context;
 use Componenta\Policy\Exception\DenyReason;
 use Componenta\Policy\Exception\InvalidPolicyActorException;
+use Componenta\Policy\Exception\InvalidPermissionCollectionException;
 use Componenta\Policy\Permission\PermissionCollection;
 use Componenta\Policy\Permission\PermissionCollectionInterface;
 use Componenta\Policy\Permission\PermissionInterface;
@@ -667,4 +668,93 @@ it('keeps matches local to each concurrent evaluation and discards partial match
         expect($exception)->toBe($failure);
     }
     expect($policy->enforce($empty, $context))->toBeInstanceOf(DenyReason::class);
+})->with([ContainsMode::ANY, ContainsMode::ALL]);
+
+
+it('validates every built-in permission source even after a decisive match', function (ContainsMode $mode): void {
+    $policy = new PermissionPolicy([new FakePermission('read'), new FakePermission('write')], $mode);
+    $first = new FakeRole('first', ['read', 'write']);
+    $permission = new class implements PermissionInterface {
+        public string $name = 'other';
+        public int $reads = 0;
+        public function getName(): string
+        {
+            ++$this->reads;
+
+            return $this->name;
+        }
+    };
+    $held = new PermissionCollection([$permission]);
+    $second = new readonly class($held) implements RoleInterface {
+        public string $name { get => 'second'; }
+        public function __construct(public PermissionCollectionInterface $permissions) {}
+    };
+    $roles = new RoleCollection([$first, $second]);
+
+    expect($policy->enforce($roles, $this->context))->toBeTrue()
+        ->and($permission->reads)->toBe(2);
+
+    $permission->name = 'renamed';
+
+    expect(fn () => $policy->enforce($roles, $this->context))
+        ->toThrow(InvalidPermissionCollectionException::class)
+        ->and($permission->reads)->toBe(3)
+        ->and($policy->enforce(new RoleCollection(), $this->context))
+        ->toBeInstanceOf(DenyReason::class);
+})->with([ContainsMode::ANY, ContainsMode::ALL]);
+
+it('validates later entries within one built-in collection before accepting an ANY match', function (): void {
+    $permission = new class implements PermissionInterface {
+        public string $name = 'other';
+        public function getName(): string { return $this->name; }
+    };
+    $held = new PermissionCollection([new FakePermission('read'), $permission]);
+    $actor = new readonly class($held) implements PermissionAwareInterface {
+        public function __construct(public PermissionCollectionInterface $permissions) {}
+    };
+    $policy = new PermissionPolicy(new FakePermission('read'), ContainsMode::ANY);
+    $permission->name = 'renamed';
+
+    expect(fn () => $policy->enforce($actor, $this->context))
+        ->toThrow(InvalidPermissionCollectionException::class);
+
+    $held->remove('other');
+    expect($policy->enforce($actor, $this->context))->toBeTrue();
+});
+
+it('propagates a name-read failure from a custom source following a successful built-in source', function (ContainsMode $mode): void {
+    $failure = new RuntimeException('permission name unavailable');
+    $broken = new class($failure) implements PermissionInterface {
+        public function __construct(private readonly RuntimeException $failure) {}
+        public function getName(): string { throw $this->failure; }
+    };
+    $source = new readonly class($broken) implements PermissionCollectionInterface {
+        public function __construct(private PermissionInterface $broken) {}
+        public function getIterator(): Traversable
+        {
+            yield new FakePermission('other');
+            yield $this->broken;
+        }
+        public function count(): int { return 2; }
+        public function toArray(): array { return iterator_to_array($this); }
+        public function contains(PermissionInterface|PermissionCollectionInterface|string $permission, ContainsMode $mode = ContainsMode::ANY): bool
+        {
+            return (new PermissionCollection($this))->contains($permission, $mode);
+        }
+    };
+    $first = new FakeRole('first', ['read', 'write']);
+    $second = new readonly class($source) implements RoleInterface {
+        public string $name { get => 'second'; }
+        public function __construct(public PermissionCollectionInterface $permissions) {}
+    };
+    $policy = new PermissionPolicy([new FakePermission('read'), new FakePermission('write')], $mode);
+
+    try {
+        $policy->enforce(new RoleCollection([$first, $second]), $this->context);
+        test()->fail('A previous match must not hide a subsequent name-read failure.');
+    } catch (RuntimeException $exception) {
+        expect($exception)->toBe($failure);
+    }
+
+    expect($policy->enforce(new RoleCollection(), $this->context))->toBeInstanceOf(DenyReason::class);
 })->with([ContainsMode::ANY, ContainsMode::ALL]);

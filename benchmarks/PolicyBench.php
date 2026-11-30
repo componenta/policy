@@ -49,6 +49,7 @@ final class PolicyBench
     private FakeActor $halfGrantActor;
     private FakeActor $almostAllGrantActor;
     private FakeActor $allGrantActor;
+    private RoleCollection $denseAnyRoles;
     private HierarchyPolicy $hierarchy;
     private OwnerPolicy $owner;
     private CallbackPolicy $callback;
@@ -98,6 +99,11 @@ final class PolicyBench
             static fn (int $id): string => 'sparse.' . $id,
             range(0, 511),
         )));
+        $denseGrants = array_map(static fn (FakePermission $permission): string => $permission->getName(), $required);
+        $this->denseAnyRoles = new RoleCollection(array_map(
+            static fn (int $id): FakeRole => new FakeRole('dense.' . $id, $denseGrants),
+            range(0, 15),
+        ));
         $this->hierarchy = new HierarchyPolicy();
         $this->owner = new OwnerPolicy();
         $this->callback = new CallbackPolicy(static fn (object $actor, ContextInterface $context): true|DenyReason =>
@@ -195,6 +201,18 @@ final class PolicyBench
     public function benchLargeRequiredAllGranted(): void
     {
         $this->largeRequiredAll->enforce($this->allGrantActor, $this->context);
+    }
+
+    #[Bench\Revs(100)]
+    public function benchLargeRequiredAnyDenseMatch(): void
+    {
+        $this->largeRequiredAny->enforce($this->allGrantActor, $this->context);
+    }
+
+    #[Bench\Revs(20)]
+    public function benchDenseAnyPermissionSources(): void
+    {
+        $this->largeRequiredAny->enforce($this->denseAnyRoles, $this->context);
     }
 
     public function benchHierarchy(): void
