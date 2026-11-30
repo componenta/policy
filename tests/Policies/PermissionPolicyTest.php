@@ -686,8 +686,11 @@ it('validates every built-in permission source even after a decisive match', fun
     };
     $held = new PermissionCollection([$permission]);
     $second = new readonly class($held) implements RoleInterface {
-        public string $name { get => 'second'; }
-        public function __construct(public PermissionCollectionInterface $permissions) {}
+        public string $name;
+        public function __construct(public PermissionCollectionInterface $permissions)
+        {
+            $this->name = 'second';
+        }
     };
     $roles = new RoleCollection([$first, $second]);
 
@@ -744,8 +747,11 @@ it('propagates a name-read failure from a custom source following a successful b
     };
     $first = new FakeRole('first', ['read', 'write']);
     $second = new readonly class($source) implements RoleInterface {
-        public string $name { get => 'second'; }
-        public function __construct(public PermissionCollectionInterface $permissions) {}
+        public string $name;
+        public function __construct(public PermissionCollectionInterface $permissions)
+        {
+            $this->name = 'second';
+        }
     };
     $policy = new PermissionPolicy([new FakePermission('read'), new FakePermission('write')], $mode);
 
