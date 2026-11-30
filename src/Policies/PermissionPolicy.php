@@ -53,7 +53,7 @@ final class PermissionPolicy extends AbstractPolicy
         PermissionInterface|PermissionCollectionInterface|array $permissions,
         private readonly ContainsMode $mode = ContainsMode::ALL,
     ) {
-        $this->permissions = array_values(array_unique(self::permissionNames(self::normalizePermissions($permissions))));
+        $this->permissions = array_values(array_unique(self::permissionNames($permissions)));
 
         if ($this->permissions === []) {
             throw new InvalidPolicyConfigurationException('PermissionPolicy requires at least one permission.');
@@ -156,29 +156,6 @@ final class PermissionPolicy extends AbstractPolicy
     }
 
     /**
-     * @param PermissionInterface|PermissionCollectionInterface|array<array-key, mixed> $permissions
-     */
-    private static function normalizePermissions(
-        PermissionInterface|PermissionCollectionInterface|array $permissions,
-    ): PermissionCollectionInterface {
-        if ($permissions instanceof PermissionInterface) {
-            return new PermissionCollection([$permissions]);
-        }
-
-        if ($permissions instanceof PermissionCollectionInterface) {
-            return $permissions;
-        }
-
-        foreach ($permissions as $permission) {
-            if (!$permission instanceof PermissionInterface) {
-                throw new InvalidPolicyConfigurationException('PermissionPolicy expects permissions to implement PermissionInterface.');
-            }
-        }
-
-        return new PermissionCollection($permissions);
-    }
-
-    /**
      * @param array<array-key, bool> $matches
      * @param array<int, PermissionCollectionInterface> $visited
      */
@@ -224,13 +201,30 @@ final class PermissionPolicy extends AbstractPolicy
     }
 
     /**
-     * @param iterable<PermissionInterface> $permissions
-     * @return string[]
+     * @param PermissionInterface|PermissionCollectionInterface|array<array-key, mixed> $permissions
+     * @return list<string>
      */
-    private static function permissionNames(iterable $permissions): array
-    {
-        $names = [];
+    private static function permissionNames(
+        PermissionInterface|PermissionCollectionInterface|array $permissions,
+    ): array {
+        if ($permissions instanceof PermissionInterface) {
+            return [$permissions->getName()];
+        }
 
+        if ($permissions instanceof PermissionCollection) {
+            // Its export validates the canonical names. Do not read them again.
+            return array_map(static fn (int|string $name): string => (string) $name, array_keys($permissions->toArray()));
+        }
+
+        if (is_array($permissions)) {
+            foreach ($permissions as $permission) {
+                if (!$permission instanceof PermissionInterface) {
+                    throw new InvalidPolicyConfigurationException('PermissionPolicy expects permissions to implement PermissionInterface.');
+                }
+            }
+        }
+
+        $names = [];
         foreach ($permissions as $permission) {
             $names[] = CollectionElement::permission($permission)->getName();
         }

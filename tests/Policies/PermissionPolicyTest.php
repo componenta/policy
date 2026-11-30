@@ -450,3 +450,60 @@ it('does not confuse successive lazy role instances when PHP reuses released obj
 
     expect((new PermissionPolicy($required))->enforce($roles, $this->context))->toBeTrue();
 });
+
+
+it('captures only the validated canonical names of required built-in collection entries', function (): void {
+    $required = new class implements PermissionInterface {
+        public int $reads = 0;
+        public function getName(): string
+        {
+            return ++$this->reads <= 2 ? 'posts.delete' : 'posts.read';
+        }
+    };
+    $policy = new PermissionPolicy(new PermissionCollection([$required]));
+
+    expect($required->reads)->toBe(2)
+        ->and($policy->enforce(new FakeRole('reader', ['posts.read']), $this->context))
+        ->toBeInstanceOf(DenyReason::class)
+        ->and($policy->enforce(new FakeRole('admin', ['posts.delete']), $this->context))
+        ->toBeTrue();
+});
+
+it('captures a single permission requirement without registering it in a temporary collection', function (): void {
+    $required = new class implements PermissionInterface {
+        public int $reads = 0;
+        public string $name = 'posts.delete';
+        public function getName(): string
+        {
+            ++$this->reads;
+
+            return $this->name;
+        }
+    };
+
+    $policy = new PermissionPolicy($required);
+    $required->name = 'posts.read';
+
+    expect($required->reads)->toBe(1)
+        ->and($policy->enforce(new FakeRole('reader', ['posts.read']), $this->context))
+        ->toBeInstanceOf(DenyReason::class)
+        ->and($policy->enforce(new FakeRole('admin', ['posts.delete']), $this->context))
+        ->toBeTrue();
+});
+
+it('captures array requirements once per entry while retaining distinct numeric names', function (): void {
+    $one = new class implements PermissionInterface {
+        public int $reads = 0;
+        public function getName(): string { ++$this->reads; return '1'; }
+    };
+    $padded = new class implements PermissionInterface {
+        public int $reads = 0;
+        public function getName(): string { ++$this->reads; return '01'; }
+    };
+    $policy = new PermissionPolicy([$one, $padded]);
+
+    expect($one->reads)->toBe(1)
+        ->and($padded->reads)->toBe(1)
+        ->and($policy->enforce(new FakeRole('editor', ['1', '01']), $this->context))->toBeTrue()
+        ->and($policy->enforce(new FakeRole('reader', ['1']), $this->context))->toBeInstanceOf(DenyReason::class);
+});
