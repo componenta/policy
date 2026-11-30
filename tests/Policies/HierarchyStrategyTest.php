@@ -228,3 +228,71 @@ it('retains native comparison when DI constructs the policy without a configured
     ]))->toBeTrue()
         ->and($editor->comparisons)->toBe([$reader]);
 });
+
+
+it('reads a changing role capability only once when comparing the same subject', function (): void {
+    $actor = new class implements \Componenta\Policy\Actor\RoleAwareInterface {
+        public int $reads = 0;
+        public RoleInterface $role {
+            get => new PlainHierarchyRole(++$this->reads === 1 ? 'reader' : 'admin');
+        }
+    };
+    $policy = new HierarchyPolicy(new \Componenta\Policy\Actor\RankRoleHierarchy(['admin' => 2, 'reader' => 1]));
+
+    expect($policy->enforce($actor, hierarchyTargetContext($actor)))->toBeInstanceOf(DenyReason::class)
+        ->and($actor->reads)->toBe(1);
+});
+
+it('enumerates a changing collection only once when comparing the same subject', function (): void {
+    $actor = new class implements \Componenta\Policy\Actor\RoleCollectionInterface {
+        public int $reads = 0;
+        public function getIterator(): Traversable
+        {
+            $name = ++$this->reads === 1 ? 'admin' : 'reader';
+            yield $name => new PlainHierarchyRole($name);
+        }
+        public function count(): int { return 1; }
+        public function toArray(): array { return iterator_to_array($this); }
+        public function contains(
+            RoleInterface|\Componenta\Policy\Actor\RoleCollectionInterface|string $role,
+            \Componenta\Policy\ContainsMode $mode = \Componenta\Policy\ContainsMode::ANY,
+        ): bool {
+            return (new RoleCollection($this))->contains($role, $mode);
+        }
+    };
+    $policy = new HierarchyPolicy(new \Componenta\Policy\Actor\RankRoleHierarchy(['admin' => 2, 'reader' => 1]));
+
+    expect($policy->enforce($actor, hierarchyTargetContext($actor)))->toBeInstanceOf(DenyReason::class)
+        ->and($actor->reads)->toBe(1);
+});
+
+it('does not trust an erroneous external comparator to grant superiority over the same role instance', function (): void {
+    $strategy = new class implements RoleHierarchyInterface {
+        public array $comparisons = [];
+        public function outranks(RoleInterface $actor, RoleInterface $target): bool
+        {
+            $this->comparisons[] = [$actor, $target];
+            return true;
+        }
+    };
+    $role = new PlainHierarchyRole('admin');
+    $reader = new PlainHierarchyRole('reader');
+    $policy = new HierarchyPolicy($strategy);
+
+    expect($policy->enforce($role, hierarchyTargetContext($role)))->toBeInstanceOf(DenyReason::class)
+        ->and($strategy->comparisons)->toBe([])
+        ->and($policy->enforce($role, hierarchyTargetContext(new RoleCollection([$reader, $role]))))
+        ->toBeInstanceOf(DenyReason::class)
+        ->and($strategy->comparisons)->toBe([[$role, $reader]]);
+});
+
+it('preserves native capability validation and rejects an erroneous native self-comparison', function (): void {
+    $plain = new PlainHierarchyRole('reader');
+    $role = new NativeHierarchyProbeRole('admin', ['admin']);
+    $policy = new HierarchyPolicy();
+
+    expect(fn () => $policy->enforce($plain, hierarchyTargetContext($plain)))
+        ->toThrow(UnsupportedRoleHierarchyException::class)
+        ->and($policy->enforce($role, hierarchyTargetContext($role)))->toBeInstanceOf(DenyReason::class)
+        ->and($role->comparisons)->toBe([]);
+});

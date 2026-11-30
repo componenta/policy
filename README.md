@@ -133,7 +133,7 @@ Empty role sets and guest actors retain their ordinary denial semantics;
 evaluation errors propagate.
 
 In both modes, one actor role must strictly outrank every target role;
-different actor roles each outranking only some targets is insufficient.
+different actor roles each outranking only some targets is insufficient. Identical actor and target objects share one snapshot of their role sources; a role instance cannot outrank itself even if a custom comparator violates this invariant.
 Use `#[HierarchyPolicy]` for native comparison, or
 `#[Policy(HierarchyPolicy::class)]` with a configured hierarchy service in DI
 for external comparison. The constructor also accepts an explicit strategy.

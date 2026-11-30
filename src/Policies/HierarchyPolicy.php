@@ -26,6 +26,7 @@ use Componenta\Policy\Policies\Internal\RoleSources;
  * target role. An explicit hierarchy strategy has exclusive authority over
  * comparisons. Without one, every actor role must support native comparison
  * before any comparison is made; target roles need only implement RoleInterface.
+ * Identical subjects share one role snapshot, and a role cannot outrank itself.
  *
  * The target must be supplied in the context under {@see self::ATTR_TARGET}
  * and expose a role or role collection. For role-aware actors and targets
@@ -67,7 +68,8 @@ final class HierarchyPolicy extends AbstractPolicy
             return $this->deny('Guest actor has no role hierarchy');
         }
 
-        $actorRoles = RoleSources::extract($actor);
+        $sameSubject = $actor === $target;
+        $actorRoles = $sameSubject ? $targetRoles : RoleSources::extract($actor);
 
         if ($actorRoles === null) {
             throw InvalidPolicyActorException::expected(
@@ -77,7 +79,7 @@ final class HierarchyPolicy extends AbstractPolicy
         }
 
         $actorRoles = self::normalizeRoles($actorRoles);
-        $targetRoles = self::normalizeRoles($targetRoles);
+        $targetRoles = $sameSubject ? $actorRoles : self::normalizeRoles($targetRoles);
 
         if ($actorRoles === []) {
             return $this->deny('Actor has no roles to compare');
@@ -148,9 +150,13 @@ final class HierarchyPolicy extends AbstractPolicy
      */
     private static function anyOutranksAll(array $actorRoles, array $targetRoles, Closure $compare): bool
     {
+        if ($actorRoles === $targetRoles) {
+            return false;
+        }
+
         foreach ($actorRoles as $actorRole) {
             foreach ($targetRoles as $targetRole) {
-                if (!$compare($actorRole, $targetRole)) {
+                if ($actorRole === $targetRole || !$compare($actorRole, $targetRole)) {
                     continue 2;
                 }
             }
