@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use Componenta\Policy\Actor\RoleCollection;
 use Componenta\Policy\Actor\RoleInterface;
-use Componenta\Policy\Actor\RoleAwareInterface;
 use Componenta\Policy\Actor\PermissionAwareInterface;
 use Componenta\Policy\Context\Context;
 use Componenta\Policy\Exception\InvalidPermissionCollectionException;
@@ -48,7 +47,6 @@ it('does not authorize an outdated role index and allows explicit re-registratio
         public string $name = 'admin';
         public PermissionCollectionInterface $permissions;
         public function __construct() { $this->permissions = new PermissionCollection(); }
-        public function outranks(RoleAwareInterface|RoleInterface $other): bool { return false; }
     };
     $collection = new RoleCollection([$role]);
     $admin = new RolePolicy('admin');

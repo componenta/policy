@@ -232,7 +232,6 @@ it('inspects a permission collection shared by direct and role capabilities once
             $this->role = new class($permissions) implements RoleInterface {
                 public string $name = 'editor';
                 public function __construct(public PermissionCollectionInterface $permissions) {}
-                public function outranks(RoleAwareInterface|RoleInterface $other): bool { return false; }
             };
         }
     };

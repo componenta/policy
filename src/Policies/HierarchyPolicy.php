@@ -4,22 +4,28 @@ declare(strict_types=1);
 
 namespace Componenta\Policy\Policies;
 
+use Closure;
 use Componenta\Policy\Actor\Guest;
+use Componenta\Policy\Actor\HierarchicalRoleInterface;
 use Componenta\Policy\Actor\RoleAwareInterface;
 use Componenta\Policy\Actor\RoleCollectionAwareInterface;
 use Componenta\Policy\Actor\RoleCollectionInterface;
 use Componenta\Policy\Actor\RoleInterface;
+use Componenta\Policy\Actor\RoleHierarchyInterface;
 use Componenta\Policy\Context\ContextInterface;
 use Componenta\Policy\Exception\DenyReason;
 use Componenta\Policy\Exception\InvalidPolicyActorException;
 use Componenta\Policy\Exception\InvalidPolicyContextAttributeException;
 use Componenta\Policy\Exception\MissingPolicyContextAttributeException;
+use Componenta\Policy\Exception\UnsupportedRoleHierarchyException;
 use Componenta\Policy\Internal\CollectionElement;
 use Componenta\Policy\Policies\Internal\RoleSources;
 
 /**
  * Allows the action when one of the actor's roles strictly outranks every
- * target role.
+ * target role. An explicit hierarchy strategy has exclusive authority over
+ * comparisons. Without one, every actor role must support native comparison
+ * before any comparison is made; target roles need only implement RoleInterface.
  *
  * The target must be supplied in the context under {@see self::ATTR_TARGET}
  * and expose a role or role collection. For role-aware actors and targets
@@ -32,6 +38,10 @@ use Componenta\Policy\Policies\Internal\RoleSources;
 final class HierarchyPolicy extends AbstractPolicy
 {
     public const string ATTR_TARGET = 'target';
+
+    public function __construct(
+        private readonly ?RoleHierarchyInterface $hierarchy = null,
+    ) {}
 
     public function enforce(object $actor, ContextInterface $context): true|DenyReason
     {
@@ -77,7 +87,7 @@ final class HierarchyPolicy extends AbstractPolicy
             return $this->deny('Target has no roles to compare');
         }
 
-        if (self::outranks($actorRoles, $targetRoles)) {
+        if ($this->outranks($actorRoles, $targetRoles)) {
             return true;
         }
 
@@ -109,11 +119,38 @@ final class HierarchyPolicy extends AbstractPolicy
      * @param list<RoleInterface> $actorRoles
      * @param list<RoleInterface> $targetRoles
      */
-    private static function outranks(array $actorRoles, array $targetRoles): bool
+    private function outranks(array $actorRoles, array $targetRoles): bool
+    {
+        if ($this->hierarchy !== null) {
+            return self::anyOutranksAll($actorRoles, $targetRoles, $this->hierarchy->outranks(...));
+        }
+
+        $comparable = [];
+        foreach ($actorRoles as $role) {
+            if (!$role instanceof HierarchicalRoleInterface) {
+                throw new UnsupportedRoleHierarchyException($role::class);
+            }
+            $comparable[] = $role;
+        }
+
+        return self::anyOutranksAll(
+            $comparable,
+            $targetRoles,
+            static fn (HierarchicalRoleInterface $actor, RoleInterface $target): bool => $actor->outranks($target),
+        );
+    }
+
+    /**
+     * @template TActorRole of RoleInterface
+     * @param list<TActorRole> $actorRoles
+     * @param list<RoleInterface> $targetRoles
+     * @param Closure(TActorRole, RoleInterface): bool $compare
+     */
+    private static function anyOutranksAll(array $actorRoles, array $targetRoles, Closure $compare): bool
     {
         foreach ($actorRoles as $actorRole) {
             foreach ($targetRoles as $targetRole) {
-                if (!$actorRole->outranks($targetRole)) {
+                if (!$compare($actorRole, $targetRole)) {
                     continue 2;
                 }
             }

@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace Componenta\Policy\Tests\Fixture;
 
-use Componenta\Policy\Actor\RoleAwareInterface;
+use Componenta\Policy\Actor\HierarchicalRoleInterface;
 use Componenta\Policy\Actor\RoleInterface;
 use Componenta\Policy\Permission\PermissionCollection;
 use Componenta\Policy\Permission\PermissionCollectionInterface;
 
-final readonly class FakeRole implements RoleInterface
+final readonly class FakeRole implements HierarchicalRoleInterface
 {
     public PermissionCollectionInterface $permissions;
 
@@ -26,10 +26,9 @@ final readonly class FakeRole implements RoleInterface
         );
     }
 
-    public function outranks(RoleAwareInterface|RoleInterface $other): bool
+    public function outranks(RoleInterface $other): bool
     {
-        $otherRole = $other instanceof RoleAwareInterface ? $other->role : $other;
-        $otherRank = $otherRole instanceof self ? $otherRole->rank : 0;
+        $otherRank = $other instanceof self ? $other->rank : 0;
 
         return $this->rank > $otherRank;
     }

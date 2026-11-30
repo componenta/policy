@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Componenta\Policy\Actor\HierarchicalRoleInterface;
 use Componenta\Policy\Actor\RoleAwareInterface;
 use Componenta\Policy\Actor\RoleCollection;
 use Componenta\Policy\Actor\RoleCollectionAwareInterface;
@@ -81,7 +82,7 @@ it('combines direct collection membership with both actor role capabilities', fu
 
 it('considers the collection exposed by a direct role subject', function (): void {
     $subject = new class(new RoleCollection([new FakeRole('admin', rank: 10)]))
-        implements RoleInterface, RoleCollectionAwareInterface {
+        implements HierarchicalRoleInterface, RoleCollectionAwareInterface {
         public string $name = 'user';
         public PermissionCollectionInterface $permissions;
 
@@ -90,7 +91,7 @@ it('considers the collection exposed by a direct role subject', function (): voi
             $this->permissions = new PermissionCollection();
         }
 
-        public function outranks(RoleAwareInterface|RoleInterface $other): bool
+        public function outranks(RoleInterface $other): bool
         {
             return false;
         }
@@ -117,10 +118,6 @@ it('distinguishes both direct role contracts instead of choosing a single interp
             get => $this->role->permissions;
         }
 
-        public function outranks(RoleAwareInterface|RoleInterface $other): bool
-        {
-            return $this->role->outranks($other);
-        }
     };
 
     foreach (['direct', 'user', 'owner'] as $name) {

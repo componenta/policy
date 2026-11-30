@@ -110,6 +110,34 @@ For `PermissionPolicy`, `RolePolicy`, `OwnerPolicy`, and `HierarchyPolicy`, `Gue
 
 `RolePolicy` and `HierarchyPolicy` accept `RoleInterface` and `RoleCollectionInterface` directly in addition to role-aware actor capabilities. When an actor exposes both role capabilities, both policies consider the single role and the role collection. An empty role collection is a valid role source and produces a normal denial when a role is required; it is not an invalid actor. If a subject also directly implements a role or role collection contract, those direct sources participate as well. Self-exposed sources are not counted twice.
 
+### Role hierarchy
+
+`RoleInterface` requires only a stable name and permissions. Implement
+`Componenta\Policy\Actor\HierarchicalRoleInterface` if a role can determine
+its own strict superiority through `outranks(RoleInterface $other): bool`.
+Alternatively, provide a `Componenta\Policy\Actor\RoleHierarchyInterface`
+strategy to `HierarchyPolicy`:
+
+```php
+$policy = new HierarchyPolicy($hierarchy);
+```
+
+The strategy receives two arbitrary `RoleInterface` instances and is solely
+responsible for comparing them. It is not a fallback or an additional check
+on top of native role comparisons. Equal or incomparable roles return false.
+Without a strategy, all actor roles must implement `HierarchicalRoleInterface`
+when both role sets are nonempty; an unsupported actor role causes
+`UnsupportedRoleHierarchyException` before any comparison, even if another
+role could allow access. Target roles need only implement `RoleInterface`.
+Empty role sets and guest actors retain their ordinary denial semantics;
+evaluation errors propagate.
+
+In both modes, one actor role must strictly outrank every target role;
+different actor roles each outranking only some targets is insufficient.
+Use `#[HierarchyPolicy]` for native comparison, or
+`#[Policy(HierarchyPolicy::class)]` with a configured hierarchy service in DI
+for external comparison. The constructor also accepts an explicit strategy.
+
 ### Permission example
 
 ```php
