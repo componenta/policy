@@ -241,6 +241,11 @@ Foreign exceptions from collaborators may propagate unchanged, except where a ca
 - Update PHP and Componenta dependencies according to [development integration](development.md).
 - Replace the universal actor contract with the specific capabilities needed by each policy; pass `Guest` explicitly when appropriate.
 - Use `RoleInterface::$name` and a separate native or external hierarchy contract.
+- Update `AbstractPolicy` subclasses that used `extractRole()` to read the actor capability they need.
 - Set missing-policy behavior in trusted enforcer configuration, not context attributes.
+- Handle explicit `null` values where applications previously expected a fallback. `getAttribute()` now uses its default only when the attribute is absent.
+- Replace action IDs that PHP normalizes to integer array keys with stable named identifiers such as `orders.read`.
+- Recreate a permission policy after changing its declared permission requirements. Policy 4 captures the required names when the policy is created.
+- Review the declaration order when mixing policy attributes on one class or method. That order determines which rule runs first.
 - Remove the `componenta/policy-app` dependency and obsolete `compiled_policies`, `compiled_policies_file`, `compiled_policies_strict` settings. Register this package's `ConfigProvider` directly. Disk policy compilation is no longer used.
 - Review class/method action IDs, provider precedence and exception handling before upgrading integrations.
