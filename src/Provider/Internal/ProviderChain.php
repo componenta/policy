@@ -43,6 +43,7 @@ abstract class ProviderChain implements PolicyProviderInterface
         // Share the scope in that execution, not across unrelated Fibers or calls.
         /** @var \WeakMap<object, ResolutionScope> $scopes */
         static $scopes = new \WeakMap();
+        /** @var \stdClass $main */
         static $main = new \stdClass();
         $execution = \Fiber::getCurrent() ?? $main;
         $scope = $scopes[$execution] ?? null;

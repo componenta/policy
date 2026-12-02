@@ -66,10 +66,21 @@ it('checks transitive graph superiority without inventing relationships between 
     expect((new GraphRoleHierarchy([]))->outranks(new StrategyTestRole('a'), new StrategyTestRole('b')))->toBeFalse();
 });
 
-it('rejects malformed edge lists and cycles even in unrelated components', function (): void {
+it('identifies the configured role whose inferior roles are malformed', function (): void {
+    foreach ([null, 'reader', ['target' => 'reader']] as $invalid) {
+        expect(fn () => new GraphRoleHierarchy(['editor' => $invalid]))
+            ->toThrow(InvalidPolicyConfigurationException::class, 'Inferior roles for "editor" must be a list of role names.');
+    }
+
+    foreach ([1, null] as $invalid) {
+        expect(fn () => new GraphRoleHierarchy(['editor' => [$invalid]]))
+            ->toThrow(InvalidPolicyConfigurationException::class, 'Inferior role of "editor" must be a string');
+    }
+});
+
+it('rejects cycles even in unrelated components', function (): void {
     foreach ([
-        ['a' => null], ['a' => 'b'], ['a' => ['target' => 'b']], ['a' => [1]],
-        ['a' => [null]], ['a' => ['a']], ['a' => ['b'], 'b' => ['a']],
+        ['a' => ['a']], ['a' => ['b'], 'b' => ['a']],
         ['admin' => ['reader'], 'x' => ['y'], 'y' => ['z'], 'z' => ['x']],
     ] as $invalid) {
         expect(fn () => new GraphRoleHierarchy($invalid))->toThrow(InvalidPolicyConfigurationException::class);

@@ -249,7 +249,12 @@ it('preserves typed service lookup errors at every factory boundary', function (
     if ($mode === 'wrong type') {
         expect(fn () => $factory($container))->toThrow(InvalidContainerValueException::class, $serviceId);
     } elseif ($mode === 'missing') {
-        expect(fn () => $factory($container))->toThrow(NotFoundExceptionInterface::class);
+        try {
+            $factory($container);
+            test()->fail('Expected the missing service lookup to fail.');
+        } catch (NotFoundExceptionInterface $exception) {
+            expect($exception->getMessage())->toContain($serviceId);
+        }
     } else {
         try {
             $factory($container);

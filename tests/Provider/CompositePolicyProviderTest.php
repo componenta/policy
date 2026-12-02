@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use Componenta\Policy\PolicyInterface;
+use Componenta\Policy\PolicyProviderInterface;
 use Componenta\Policy\Provider\CompositePolicyProvider;
 use Componenta\Policy\Tests\Fixture\FakeProvider;
 use Componenta\Policy\Tests\Fixture\RecordingPolicy;
@@ -64,4 +66,25 @@ it('keeps configured provider identities independent of caller references', func
     $registration = new FakeProvider(['x' => RecordingPolicy::allow()]);
 
     expect($provider->provideFor('x'))->toBe($denial);
+});
+
+it('supports an application provider delegating to a separate chain', function (): void {
+    $policy = RecordingPolicy::allow();
+    $registered = new FakeProvider(['article.read' => $policy]);
+    $inner = new CompositePolicyProvider([$registered]);
+    $delegate = new class($inner) implements PolicyProviderInterface {
+        public function __construct(private readonly PolicyProviderInterface $inner) {}
+
+        public function provideFor(string $actionId): ?PolicyInterface
+        {
+            return $this->inner->provideFor($actionId);
+        }
+    };
+    $fallback = new FakeProvider();
+    $outer = new CompositePolicyProvider([$delegate, $fallback]);
+
+    expect($outer->provideFor('article.read'))->toBe($policy)
+        ->and($outer->provideFor('article.list'))->toBeNull()
+        ->and($registered->calls)->toBe(['article.read' => 1, 'article.list' => 1])
+        ->and($fallback->calls)->toBe(['article.list' => 1]);
 });

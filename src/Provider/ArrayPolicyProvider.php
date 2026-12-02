@@ -22,7 +22,7 @@ final class ArrayPolicyProvider implements PolicyProviderInterface
     private readonly array $policies;
 
     /**
-     * @param array<string, PolicyInterface|callable(ContainerInterface): PolicyInterface> $policies
+     * @param array<array-key, mixed> $policies Registrations whose values are checked on resolution.
      */
     public function __construct(
         private readonly ContainerInterface $container,

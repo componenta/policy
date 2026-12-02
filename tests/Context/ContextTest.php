@@ -6,6 +6,16 @@ use Componenta\Arrayable\Arrayable;
 use Componenta\Policy\Context\Context;
 use Componenta\Policy\Exception\ContextCapacityException;
 
+it('creates an empty context by default and captures supplied attributes', function (): void {
+    $locale = 'en';
+    $context = Context::create(['metadata' => ['locale' => &$locale], 'account' => null]);
+    $locale = 'fr';
+
+    expect(Context::create()->toArray())->toBe([])
+        ->and($context->getAttribute('metadata'))->toBe(['locale' => 'en'])
+        ->and($context->getAttribute('account', 'guest'))->toBeNull();
+});
+
 it('returns the default when an attribute is missing', function () {
     $context = new Context(['a' => 1]);
 
