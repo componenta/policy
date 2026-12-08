@@ -87,7 +87,10 @@ jobs:
           matrix.php == '8.5.13' && github.event_name == 'push' &&
           github.ref == 'refs/heads/main' &&
           startsWith(github.event.head_commit.message, 'Release v')
-        run: composer audit --no-interaction
+        run: |
+          composer audit --locked --no-dev --no-interaction
+          composer config --global --json policy.abandoned.ignore '{"doctrine/annotations":"Required by PHPBench 1.x for benchmark annotations."}'
+          composer audit --locked --no-interaction
 
   verify-lowest:
     runs-on: ubuntu-latest
