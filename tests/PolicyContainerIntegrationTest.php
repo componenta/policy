@@ -69,9 +69,9 @@ it('assembles independent real DI containers from configuration contributions an
     $secondGate = new PolicyContainerGate(false);
     $first = $assemble($firstGate, MissingPolicyBehavior::ALLOW);
     $second = $assemble($secondGate, MissingPolicyBehavior::DENY);
-    $firstEnforcer = $first->get(PolicyEnforcer::class, PolicyEnforcer::class);
-    $secondEnforcer = $second->get(PolicyEnforcer::class, PolicyEnforcer::class);
-    $actor = $first->get(ActorProviderInterface::class, ActorProviderInterface::class)->getActor();
+    $firstEnforcer = $first->service(PolicyEnforcer::class);
+    $secondEnforcer = $second->service(PolicyEnforcer::class);
+    $actor = $first->service(ActorProviderInterface::class)->getActor();
     $action = PolicyContainerProtectedAction::class;
 
     expect($actor)->toBeInstanceOf(Guest::class)

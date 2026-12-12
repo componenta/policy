@@ -30,10 +30,10 @@ final class PolicyProviderFactory
         }
 
         foreach ($this->providerClasses(PolicyConfiguration::value($config, ConfigKey::PROVIDERS, [])) as $providerClass) {
-            $providers[] = $container->get($providerClass, PolicyProviderInterface::class);
+            $providers[] = $container->service($providerClass, PolicyProviderInterface::class);
         }
 
-        $factory = $container->get(FactoryInterface::class, FactoryInterface::class);
+        $factory = $container->service(FactoryInterface::class);
         $providers[] = new AttributePolicyProvider($factory);
 
         if (count($providers) === 1) {

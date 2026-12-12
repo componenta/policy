@@ -196,7 +196,7 @@ $container = (new ContainerFactory())->create(
     $composition->dependencies,
 );
 
-$enforcer = $container->get(PolicyEnforcer::class, PolicyEnforcer::class);
+$enforcer = $container->service(PolicyEnforcer::class);
 $actor = new Guest();
 
 $enforcer->can('posts.read', $actor);   // true

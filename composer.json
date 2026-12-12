@@ -6,7 +6,7 @@
     "require": {
         "php": "^8.5.13",
         "componenta/arrayable": "^1.0",
-        "componenta/config": "^4.0",
+        "componenta/config": "^4.1",
         "componenta/di": "^6.0",
         "componenta/identity": "^1.1",
         "psr/container": "^2.0"

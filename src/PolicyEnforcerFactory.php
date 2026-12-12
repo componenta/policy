@@ -27,8 +27,8 @@ final class PolicyEnforcerFactory
         }
 
         return new PolicyEnforcer(
-            $container->get(PolicyProviderInterface::class, PolicyProviderInterface::class),
-            $container->get(ContextFactoryInterface::class, ContextFactoryInterface::class),
+            $container->service(PolicyProviderInterface::class),
+            $container->service(ContextFactoryInterface::class),
             $behavior,
         );
     }
