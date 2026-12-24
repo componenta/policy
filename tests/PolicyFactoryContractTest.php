@@ -220,7 +220,10 @@ it('rejects malformed configuration before resolving any container service', fun
     'invalid registered value' => [PolicyProviderFactory::class, [ConfigKey::POLICY => [ConfigKey::POLICIES => ['edit' => null]]], InvalidPolicyConfigurationException::class],
     'numeric action key' => [PolicyProviderFactory::class, [ConfigKey::POLICY => [ConfigKey::POLICIES => [1 => new Allow()]]], InvalidActionIdException::class],
     'invalid provider list' => [PolicyProviderFactory::class, [ConfigKey::POLICY => [ConfigKey::PROVIDERS => 'provider']], InvalidPolicyConfigurationException::class],
+    'named provider key' => [PolicyProviderFactory::class, [ConfigKey::POLICY => [ConfigKey::PROVIDERS => ['edit' => PolicyFactoryFirstProvider::class]]], InvalidPolicyConfigurationException::class],
+    'sparse provider list' => [PolicyProviderFactory::class, [ConfigKey::POLICY => [ConfigKey::PROVIDERS => [1 => PolicyFactoryFirstProvider::class]]], InvalidPolicyConfigurationException::class],
     'non-string provider' => [PolicyProviderFactory::class, [ConfigKey::POLICY => [ConfigKey::PROVIDERS => [new stdClass()]]], InvalidPolicyConfigurationException::class],
+    'provider interface instead of implementation' => [PolicyProviderFactory::class, [ConfigKey::POLICY => [ConfigKey::PROVIDERS => [PolicyFactoryFirstProvider::class, PolicyProviderInterface::class]]], InvalidPolicyConfigurationException::class],
     'later invalid provider' => [PolicyProviderFactory::class, [ConfigKey::POLICY => [ConfigKey::PROVIDERS => [PolicyFactoryFirstProvider::class, stdClass::class]]], InvalidPolicyConfigurationException::class],
 ]);
 

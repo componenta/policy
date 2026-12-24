@@ -15,9 +15,29 @@ use Componenta\Policy\Policies\OwnableInterface;
 use Componenta\Policy\Policies\OwnerPolicy;
 use Componenta\Policy\PolicyEnforcer;
 use Componenta\Policy\Provider\ArrayPolicyProvider;
+use Componenta\Policy\Provider\AttributePolicyProvider;
 use Componenta\Policy\Tests\Fixture\FakeContainer;
+use Componenta\Policy\Tests\Fixture\FakeFactory;
 use Componenta\Policy\Tests\Fixture\FakeIdentity;
 use Componenta\Policy\Tests\Fixture\FakeOwnable;
+
+#[OwnerPolicy]
+final class OwnerProtectedAction
+{
+    #[OwnerPolicy]
+    public function edit(): void {}
+}
+
+it('applies the owner attribute to both classes and methods', function (): void {
+    $owner = new FakeIdentity(Uuid::fromString('12345678-9abc-7000-8000-000000000001'));
+    $resource = [OwnerPolicy::ATTR_RESOURCE => new FakeOwnable($owner->uuid)];
+    $enforcer = new PolicyEnforcer(new AttributePolicyProvider(new FakeFactory()));
+
+    foreach ([OwnerProtectedAction::class, OwnerProtectedAction::class . '::edit'] as $action) {
+        expect($enforcer->can($action, $owner, $resource))->toBeTrue()
+            ->and($enforcer->can($action, new Guest(), $resource))->toBeFalse();
+    }
+});
 
 /** A conforming UUID implementation that does not share the concrete Uuid class. */
 final readonly class OwnershipUuidAdapter implements UuidInterface

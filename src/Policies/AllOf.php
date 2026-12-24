@@ -6,7 +6,7 @@ namespace Componenta\Policy\Policies;
 
 use Componenta\Policy\Context\ContextInterface;
 use Componenta\Policy\Exception\DenyReason;
-use Componenta\Policy\PolicyInterface;
+use Componenta\Policy\Policies\Internal\ComposesPolicies;
 
 /**
  * AND-composition: passes only when every inner policy passes.
@@ -14,21 +14,7 @@ use Componenta\Policy\PolicyInterface;
  */
 final class AllOf extends AbstractPolicy
 {
-    /** @var PolicyInterface[] */
-    private array $policies;
-
-    public function __construct(PolicyInterface ...$policies)
-    {
-        $this->policies = $policies;
-    }
-
-    /**
-     * @param iterable<PolicyInterface> $policies
-     */
-    public static function of(iterable $policies): self
-    {
-        return new self(...(is_array($policies) ? array_values($policies) : iterator_to_array($policies, false)));
-    }
+    use ComposesPolicies;
 
     public function enforce(object $actor, ContextInterface $context): true|DenyReason
     {

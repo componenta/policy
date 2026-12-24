@@ -17,8 +17,11 @@ use Componenta\Policy\Exception\AccessDeniedException;
 use Componenta\Policy\MissingPolicyBehavior;
 use Componenta\Policy\Permission\PermissionCollection;
 use Componenta\Policy\Permission\PermissionCollectionInterface;
+use Componenta\Policy\Policies\AllOf;
 use Componenta\Policy\Policies\Allow;
+use Componenta\Policy\Policies\Deny;
 use Componenta\Policy\Policies\HierarchyPolicy;
+use Componenta\Policy\Policies\OneOf;
 use Componenta\Policy\Policies\PermissionPolicy;
 use Componenta\Policy\Policies\RolePolicy;
 use Componenta\Policy\PolicyEnforcer;
@@ -26,6 +29,22 @@ use Componenta\Policy\Provider\AllOfPolicyProvider;
 use Componenta\Policy\Provider\ArrayPolicyProvider;
 use Componenta\Policy\Tests\Fixture\FakeContainer;
 use Componenta\Policy\Tests\Fixture\FakePermission;
+
+it('preserves each policy yielded through the same reference', function (string $composition, array $policies, true|string $expected): void {
+    $rules = (static function &() use ($policies): Generator {
+        $rule = $policies[0];
+        yield $rule;
+        $rule = $policies[1];
+        yield $rule;
+    })();
+
+    $decision = $composition::of($rules)->enforce(new Guest(), new Context());
+
+    expect($decision === true ? true : $decision->value)->toBe($expected);
+})->with([
+    'AND keeps the first denial' => [AllOf::class, [new Deny('first'), new Allow()], 'first'],
+    'OR keeps the first grant' => [OneOf::class, [new Allow(), new Deny('last')], true],
+]);
 
 /** A role without native hierarchy or automatically aggregated grants. */
 function authorizationFlowRole(string $name, array $grants = []): RoleInterface

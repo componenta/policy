@@ -51,7 +51,7 @@ Names must remain stable while registered. Remove the original key before renami
 | `AllOf` | All policies must grant access; returns the first denial; empty composition grants access |
 | `OneOf` | Any policy may grant access; returns the last denial when all deny; empty composition denies |
 
-`AllOf` and `OneOf` accept policy instances as variadic arguments or through `of(iterable $policies)`. Evaluation preserves order and stops as soon as the result is determined. Evaluation errors propagate; they are not failed alternatives.
+`AllOf` and `OneOf` accept policy instances as variadic arguments or through `of(iterable $policies)`. The factory takes each yielded policy by value in order, even when a generator reuses the same reference or key. Evaluation stops as soon as the result is determined. Evaluation errors propagate.
 
 `RolePolicy` and `HierarchyPolicy` accept roles and role collections directly, and also collect roles exposed by `RoleAwareInterface` and `RoleCollectionAwareInterface`. `PermissionPolicy` uses the union of direct permissions and permissions from all these role sources. Required permission names are captured at construction; distinct role and permission-collection objects are inspected once per evaluation. It still validates all permission sources after finding sufficient permissions. Empty role collections are valid sources, not invalid actors.
 
@@ -119,7 +119,7 @@ The hierarchy callback similarly requires a boolean result and reports foreign f
 
 The default implementation isolates PHP references inside arrays, including recursive references, while retaining object and resource identity. Keys, order and the next automatic integer index are preserved for nested arrays. This is not deep immutability of domain objects. Numeric string attribute names follow PHP array-key rules.
 
-Inspection and reference copying each have a 100,000-entry budget shared across attributes for a construction or export. Inspection includes top-level entries; repeated array occurrences are counted separately, but previously copied reference cells are not copied again. Exceeding the budget raises `ContextCapacityException`. Large domain resources should be passed as objects.
+Inspection and reference copying each have a 100,000-entry budget shared across attributes for a construction or export. Inspection includes top-level entries. Repeated arrays count separately. A nested reference shared by several attributes is copied once per operation. The aliases remain linked within one export, isolated from the input, the context and later exports. Exceeding the budget raises `ContextCapacityException`. Large domain resources should be passed as objects.
 
 ## Policy providers
 
@@ -135,7 +135,7 @@ Inspection and reference copying each have a 100,000-entry budget shared across 
 
 AND/OR providers return null when no provider matches and return the policy unchanged when exactly one matches. They resolve all constituent providers before evaluation. Resolution failures propagate even if one of the other policies could grant access.
 
-The array provider accepts a PSR-11 container and an optional map. A registered callable receives the container on each resolution and must return a `PolicyInterface`. A registered policy object takes precedence over its callable behavior and retains its application-defined lifetime.
+The array provider accepts a PSR-11 container and an optional map. It captures the map entries and callable pairs before validating action IDs. Changing a referenced array slot cannot replace a registration. A registered callable receives the container on each resolution and must return a `PolicyInterface`. A registered policy object takes precedence over its callable behavior and retains its application-defined lifetime.
 
 Configure provider chains during application startup. `add()` and `prepend()` reject direct and indirect registration cycles before mutation. Shared acyclic chains and repeated registrations are allowed. Each root resolution has a shared budget of 10,000 provider visits and 128 active chain levels, including the root. Each provider edge and nested public chain entry consumes one visit; the root entry is free. Re-entry into an active chain with the same action ID is rejected. State is isolated between the main execution and individual Fibers, and cleared on completion or error. Consumed work is not refunded by a nested failure. Custom providers must limit work outside the built-in chains, including work delegated into separate Fibers.
 
@@ -208,7 +208,7 @@ $enforcer->can('unknown', $actor);      // false
 |---|---|
 | `ConfigKey::POLICY` | Array containing the following entries |
 | `ConfigKey::POLICIES` | Map of action IDs to policy instances or callable factories |
-| `ConfigKey::PROVIDERS` | Ordered list of provider class names implementing `PolicyProviderInterface` |
+| `ConfigKey::PROVIDERS` | List of classes implementing `PolicyProviderInterface` with consecutive integer keys starting at zero. Interface names are rejected before any service lookup. |
 | `ConfigKey::MISSING_POLICY_BEHAVIOR` | `MissingPolicyBehavior` enum; DENY by default |
 
 Absent entries use defaults; explicit null and incorrect types are errors. Policy maps and provider declarations are validated at factory construction; callable results are validated on resolution. Configuration-aware factories receive `Componenta\Config\ContainerValue`, which provides both the container and the configuration.

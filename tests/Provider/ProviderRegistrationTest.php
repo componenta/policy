@@ -137,6 +137,19 @@ it('accepts the exact visit limit and gives every invocation a new budget', func
         ->and($leaf->calls['over'])->toBe(10_000);
 });
 
+it('counts a nested chain exactly once at the provider visit limit', function (): void {
+    $leaf = new FakeProvider();
+    $inner = new CompositePolicyProvider(array_fill(0, 9_999, $leaf));
+    $outer = new CompositePolicyProvider([$inner]);
+
+    expect($outer->provideFor('at-limit'))->toBeNull()
+        ->and($leaf->calls['at-limit'])->toBe(9_999);
+
+    $inner->add($leaf);
+    expect(fn () => $outer->provideFor('over-limit'))->toThrow(PolicyProviderCapacityException::class, 'visits')
+        ->and($leaf->calls['over-limit'])->toBe(9_999);
+});
+
 it('bounds nesting while accepting the exact supported chain depth', function (): void {
     $leaf = new FakeProvider();
     $chain = new CompositePolicyProvider([$leaf]);

@@ -2,11 +2,13 @@
 
 declare(strict_types=1);
 
+use Componenta\Policy\Policies\Deny;
 use Componenta\Policy\PolicyInterface;
 use Componenta\Policy\Provider\ArrayPolicyProvider;
 use Componenta\Policy\Tests\Fixture\FakeContainer;
 use Componenta\Policy\Tests\Fixture\RecordingPolicy;
 use Psr\Container\ContainerInterface;
+use Symfony\Component\Process\Process;
 
 it('returns null when the action is not mapped', function () {
     $provider = new ArrayPolicyProvider(new FakeContainer(), []);
@@ -120,6 +122,42 @@ it('does not allow replacing a registered callable method through a referenced a
     expect($provider->provideFor('x'))->toBe($denial);
 });
 
+
+it('preserves every registration during autoload on first construction', function (): void {
+    $script = <<<'PHP'
+    use Componenta\Policy\Policies\Allow;
+    use Componenta\Policy\Policies\Deny;
+    use Componenta\Policy\Provider\ArrayPolicyProvider;
+    use Componenta\Policy\Tests\Fixture\FakeContainer;
+
+    require $argv[1];
+    class_exists(ArrayPolicyProvider::class);
+    $container = new FakeContainer();
+    $factory = new class {
+        public function deny(): Deny { return new Deny(); }
+        public function allow(): Allow { return new Allow(); }
+    };
+    $method = 'deny';
+    $policy = new Deny();
+    $replacement = new Allow();
+    spl_autoload_register(static function () use (&$method, &$policy, $replacement): void {
+        $method = 'allow';
+        $policy = $replacement;
+    }, prepend: true);
+
+    $provider = new ArrayPolicyProvider($container, ['edit' => [$factory, &$method], 'publish' => &$policy]);
+    if ($method !== 'allow' || $policy !== $replacement) {
+        throw new LogicException('Expected the autoloader to change the original registrations.');
+    }
+    echo $provider->provideFor('edit')::class, ' ', $provider->provideFor('publish')::class;
+    PHP;
+
+    $process = new Process([PHP_BINARY, '-r', $script, dirname(__DIR__) . '/bootstrap.php']);
+    $process->mustRun();
+
+    expect($process->getErrorOutput())->toBe('')
+        ->and($process->getOutput())->toBe(Deny::class . ' ' . Deny::class);
+});
 
 it('rejects non-representable action identifiers at registration and resolution', function (string $action): void {
     $policy = RecordingPolicy::allow();

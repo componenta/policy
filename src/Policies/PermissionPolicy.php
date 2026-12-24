@@ -229,11 +229,16 @@ final class PermissionPolicy extends AbstractPolicy
         }
 
         if (is_array($permissions)) {
+            // Detach caller-owned slots before any getName() callback can change them.
+            $validated = [];
             foreach ($permissions as $permission) {
                 if (!$permission instanceof PermissionInterface) {
                     throw new InvalidPolicyConfigurationException('PermissionPolicy expects permissions to implement PermissionInterface.');
                 }
+                $validated[] = $permission;
             }
+
+            return array_map(static fn (PermissionInterface $permission): string => $permission->getName(), $validated);
         }
 
         $names = [];

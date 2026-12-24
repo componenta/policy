@@ -95,10 +95,20 @@ final class PolicyProviderFactory
             ));
         }
 
+        if (!array_is_list($value)) {
+            throw new InvalidPolicyConfigurationException(sprintf(
+                'Policy configuration "%s" must be a list of provider classes.',
+                ConfigKey::PROVIDERS,
+            ));
+        }
+
         $result = [];
 
         foreach ($value as $providerClass) {
-            if (!is_string($providerClass) || !is_a($providerClass, PolicyProviderInterface::class, true)) {
+            if (!is_string($providerClass)
+                || !class_exists($providerClass)
+                || !is_a($providerClass, PolicyProviderInterface::class, true)
+            ) {
                 throw new InvalidPolicyConfigurationException(sprintf(
                     'Configured policy provider must be a class implementing %s; %s given.',
                     PolicyProviderInterface::class,

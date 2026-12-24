@@ -223,6 +223,21 @@ final class CountingPolicyPermissions implements PermissionCollectionInterface
     }
 }
 
+it('retains the required names from a custom collection after it changes', function (): void {
+    $required = new CountingPolicyPermissions(new PermissionCollection([
+        new FakePermission('posts.edit'),
+        new FakePermission('posts.publish'),
+    ]));
+    $policy = new PermissionPolicy($required);
+    $required->inner->remove('posts.publish');
+
+    $editor = new FakeActor(1, new FakeRole('editor', ['posts.edit']));
+    $publisher = new FakeActor(2, new FakeRole('publisher', ['posts.edit', 'posts.publish']));
+    expect($policy->enforce($editor, $this->context))->toBeInstanceOf(DenyReason::class)
+        ->and($policy->enforce($publisher, $this->context))->toBeTrue()
+        ->and($required->reads)->toBe(1);
+});
+
 it('inspects a permission collection shared by direct and role capabilities once per check', function (): void {
     $permission = new FakePermission('posts.update');
     $held = new CountingPolicyPermissions(new PermissionCollection([$permission]));
@@ -489,6 +504,28 @@ it('captures a single permission requirement without registering it in a tempora
         ->and($policy->enforce(new FakeRole('reader', ['posts.read']), $this->context))
         ->toBeInstanceOf(DenyReason::class)
         ->and($policy->enforce(new FakeRole('admin', ['posts.delete']), $this->context))
+        ->toBeTrue();
+});
+
+it('keeps the validated permission entries when a name lookup replaces a later array slot', function (): void {
+    $required = new FakePermission('posts.publish');
+    $first = new class($required) implements PermissionInterface {
+        public function __construct(private PermissionInterface &$next) {}
+
+        public function getName(): string
+        {
+            $this->next = new FakePermission('posts.read');
+
+            return 'posts.edit';
+        }
+    };
+
+    $policy = new PermissionPolicy([$first, &$required]);
+
+    expect($required->getName())->toBe('posts.read')
+        ->and($policy->enforce(new FakeRole('editor', ['posts.edit', 'posts.read']), $this->context))
+        ->toBeInstanceOf(DenyReason::class)
+        ->and($policy->enforce(new FakeRole('publisher', ['posts.edit', 'posts.publish']), $this->context))
         ->toBeTrue();
 });
 

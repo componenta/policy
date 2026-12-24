@@ -5,10 +5,8 @@ declare(strict_types=1);
 namespace Componenta\Policy\Benchmarks;
 
 use Componenta\Policy\Context\Context;
-use Componenta\Policy\Context\ContextInterface;
 use Componenta\Policy\Exception\AccessDeniedException;
 use Componenta\Policy\Policies\Allow;
-use Componenta\Policy\Policies\CallbackPolicy;
 use Componenta\Policy\Policies\Deny;
 use Componenta\Policy\Policies\RolePolicy;
 use Componenta\Policy\PolicyEnforcer;
@@ -17,6 +15,7 @@ use Componenta\Policy\Provider\ArrayPolicyProvider;
 use Componenta\Policy\Provider\AttributePolicyProvider;
 use Componenta\Policy\Provider\CompositePolicyProvider;
 use Componenta\Policy\Provider\OneOfPolicyProvider;
+use Componenta\Policy\Tests\Fixture\AttributeTargets\WithCallbackPolicy;
 use Componenta\Policy\Tests\Fixture\AttributeTargets\WithPolicyAttribute;
 use Componenta\Policy\Tests\Fixture\AttributeTargets\WithTwoPolicies;
 use Componenta\Policy\Tests\Fixture\FakeActor;
@@ -87,7 +86,7 @@ final class ProviderBench
 
     public function benchAttributeCallback(): void
     {
-        $this->attributes->provideFor(self::class . '::protectedAction');
+        $this->attributes->provideFor(WithCallbackPolicy::class . '::method');
     }
 
     public function benchCompositeFallback(): void
@@ -154,13 +153,5 @@ final class ProviderBench
         }
 
         throw new \LogicException('Expected authorization denial.');
-    }
-
-    #[CallbackPolicy(self::allowCallback(...))]
-    public function protectedAction(): void {}
-
-    private static function allowCallback(object $actor, ContextInterface $context): true
-    {
-        return true;
     }
 }

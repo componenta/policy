@@ -30,15 +30,19 @@ final class ArrayPolicyProvider implements PolicyProviderInterface
     ) {
         $snapshot = [];
 
+        // Use only native operations until all caller-owned slots are detached.
+        // Even loading a helper class can run an application autoloader.
         foreach ($policies as $actionId => $policy) {
-            ActionId::validate((string) $actionId);
-            $actionId = (string) $actionId;
-            // Retain policy/factory object identity, but not caller-owned array slots.
             $snapshot[$actionId] = is_array($policy)
                 ? array_map(static fn (mixed $part): mixed => $part, $policy)
                 : $policy;
         }
 
+        foreach ($snapshot as $actionId => $_) {
+            ActionId::validate((string) $actionId);
+        }
+
+        /** @var array<string, mixed> $snapshot Integer keys were rejected by ActionId. */
         $this->policies = $snapshot;
     }
 

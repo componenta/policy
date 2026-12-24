@@ -28,13 +28,14 @@ final readonly class Context implements ContextInterface
     {
         $snapshot = [];
         $referenced = [];
+        $references = [];
         $inspectionRemaining = self::MAX_ARRAY_ENTRIES;
         $copyRemaining = self::MAX_ARRAY_ENTRIES;
         self::consumeEntries($attributes, $inspectionRemaining);
 
         foreach ($attributes as $name => $value) {
             if (is_array($value) && self::containsReferences($value, $inspectionRemaining)) {
-                $value = self::duplicateArray($value, $copyRemaining);
+                $value = self::duplicateArray($value, $copyRemaining, $references);
                 $referenced[$name] = true;
             }
 
@@ -64,19 +65,21 @@ final readonly class Context implements ContextInterface
         }
 
         $copyRemaining = self::MAX_ARRAY_ENTRIES;
+        $references = [];
 
-        return self::duplicateArray($value, $copyRemaining);
+        return self::duplicateArray($value, $copyRemaining, $references);
     }
 
     public function toArray(): array
     {
         $snapshot = $this->attributes;
         $copyRemaining = self::MAX_ARRAY_ENTRIES;
+        $references = [];
 
         foreach ($this->referencedAttributes as $name => $_) {
             $value = $snapshot[$name];
             if (is_array($value)) {
-                $snapshot[$name] = self::duplicateArray($value, $copyRemaining);
+                $snapshot[$name] = self::duplicateArray($value, $copyRemaining, $references);
             }
         }
 
@@ -156,12 +159,12 @@ final readonly class Context implements ContextInterface
      *
      * @template TKey of array-key
      * @param array<TKey, mixed> $data
+     * @param array<string, mixed> $references Copies shared across attributes only for this operation.
      * @return array<TKey, mixed>
      */
-    private static function duplicateArray(array $data, int &$remaining): array
+    private static function duplicateArray(array $data, int &$remaining, array &$references): array
     {
         $copy = [];
-        $references = [];
         /** @var list<array{array<array-key, mixed>, array<array-key, mixed>}> $pending */
         $pending = [[$data, &$copy]];
 

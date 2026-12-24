@@ -10,7 +10,7 @@ Authorization library for PHP applications. Define access rules using roles, per
 composer require componenta/policy
 ```
 
-This documentation describes the **4.x development line**, which requires PHP 8.5.13+, Componenta Config 4, DI 6 and Identity 1.1. The command above installs an available stable version. To use the development branch with its pinned dependency revisions, follow the [development integration guide](docs/development.md).
+This documentation describes the **4.x development line**, which requires PHP 8.5.13+, Componenta Config 4, DI 6 and Identity 1.1. The command above installs an available stable version. To install and test the working tree with its declared dependencies, follow the [development integration guide](docs/development.md).
 
 ## Quick start
 
@@ -72,6 +72,12 @@ An action without a policy is denied by default. Errors propagate in all three m
 | `Allow`, `Deny` | Explicit allow or denial |
 
 The library includes role and permission collections, rank-based and graph-based hierarchies, a callback hierarchy strategy, and providers that resolve or combine policies from maps and attributes.
+
+### Callback policies
+
+Pass a closure to `new CallbackPolicy($callback)` or use `#[CallbackPolicy(Rules::decide(...))]` on a class or method. Each attribute resolution creates a policy. Every evaluation calls the closure with the current actor and `ContextInterface`. No services are injected and decisions are never cached.
+
+Return `true` to allow access or a `DenyReason` to deny it. Any other result, including `false`, raises `CallbackPolicyException`. Exceptions implementing `PolicyExceptionInterface` propagate unchanged. Other throwables are wrapped in `CallbackPolicyException` and are available through `getPrevious()`.
 
 ## Integration
 

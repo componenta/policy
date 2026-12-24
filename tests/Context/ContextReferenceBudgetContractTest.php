@@ -27,6 +27,20 @@ it('counts one shared reference cell once at the exact copy limit while isolatin
         ->and($context->getAttribute('data')['right'][1] ?? null)->toBe('original');
 });
 
+it('counts a shared nested reference once across attributes and isolates each export', function (): void {
+    $payload = array_fill(0, 99_998, 'original');
+    $context = new Context(['left' => ['slot' => &$payload], 'right' => ['slot' => &$payload]]);
+    $payload[0] = 'caller changed';
+
+    $export = $context->toArray();
+    $export['left']['slot'][0] = 'export changed';
+
+    expect($export['right']['slot'][0])->toBe('export changed')
+        ->and($context->toArray()['right']['slot'][0])->toBe('original')
+        ->and($context->getAttribute('left')['slot'][0])->toBe('original')
+        ->and($payload[0])->toBe('caller changed');
+});
+
 it('rejects shared reference payloads above the copy limit and charges independent array occurrences separately', function (): void {
     $payload = array_fill(0, 99_999, 1);
     expect(fn () => new Context(['data' => ['left' => &$payload, 'right' => &$payload]]))
